@@ -14,6 +14,7 @@ An iPhone utility for comparing front TrueDepth measurements with and without a 
 
 - [Actions → Build unsigned iOS IPA](../../actions/workflows/ios.yml) 支持手动运行。在 main 分支点击 Run workflow。成功后从 Artifacts 下载 S60-DepthProbe-unsigned，解压获得 IPA 和 SHA256SUMS.txt。构建产物保留 14 天。
 - 使用标准 macOS 运行器为真实 iPhone 构建 arm64 Release 版本。流程无需 Apple 登录，不读取证书。未签名 IPA 仅用于验证构建，安装前需另行签名。
+- 默认使用标准 Apple 芯片 Mac。若一直排队，可在手动运行时勾选 Intel Mac 切换到另一组标准机器。两种机器都生成 iPhone 真机用的 arm64 包。
 - 在 Mac 上可打开 `ios/DepthProbe.xcodeproj`，选择自己的 Team、唯一的 Bundle Identifier 和带 TrueDepth 的 iPhone 运行。也可从仓库根目录执行 `bash ios/build-unsigned.sh` 复现无签名构建。
 
 ### 数据格式与隐私
