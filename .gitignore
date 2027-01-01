@@ -1,0 +1,16 @@
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+*.mobileprovision
+*.p12
+*.p8
+*.cer
+*.key
+*.ipa
+*.xcarchive
+.env*
+S60_*.json
+*.ply
+*.csv

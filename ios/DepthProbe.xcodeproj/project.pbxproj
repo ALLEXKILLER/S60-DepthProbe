@@ -1,0 +1,158 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+   600000000000000000000001 = {
+     isa = PBXProject;
+     attributes = {
+       BuildIndependentTargetsInParallel = 1;
+       LastSwiftUpdateCheck = 1600;
+       LastUpgradeCheck = 1600;
+       TargetAttributes = {
+         600000000000000000000002 = { CreatedOnToolsVersion = 16.0; ProvisioningStyle = Automatic; };
+       };
+     };
+     buildConfigurationList = 600000000000000000000020;
+     compatibilityVersion = "Xcode 14.0";
+     developmentRegion = "zh-Hans";
+     hasScannedForEncodings = 0;
+     knownRegions = ("zh-Hans", en, Base,);
+     mainGroup = 600000000000000000000003;
+     productRefGroup = 600000000000000000000004;
+     projectDirPath = "";
+     projectRoot = "";
+     targets = (600000000000000000000002,);
+   };
+   600000000000000000000002 = {
+     isa = PBXNativeTarget;
+     buildConfigurationList = 600000000000000000000021;
+     buildPhases = (600000000000000000000006, 600000000000000000000007, 600000000000000000000008,);
+     buildRules = ();
+     dependencies = ();
+     name = DepthProbe;
+     productName = DepthProbe;
+     productReference = 600000000000000000000009;
+     productType = "com.apple.product-type.application";
+   };
+   600000000000000000000003 = {
+     isa = PBXGroup;
+     children = (600000000000000000000005, 600000000000000000000004,);
+     sourceTree = "<group>";
+   };
+   600000000000000000000004 = {
+     isa = PBXGroup;
+     children = (600000000000000000000009,);
+     name = Products;
+     sourceTree = "<group>";
+   };
+   600000000000000000000005 = {
+     isa = PBXGroup;
+     children = (600000000000000000000010, 600000000000000000000011, 600000000000000000000012,);
+     path = DepthProbe;
+     sourceTree = "<group>";
+   };
+   600000000000000000000006 = {
+     isa = PBXSourcesBuildPhase;
+     buildActionMask = 2147483647;
+     files = (600000000000000000000013, 600000000000000000000014,);
+     runOnlyForDeploymentPostprocessing = 0;
+   };
+   600000000000000000000007 = {
+     isa = PBXFrameworksBuildPhase;
+     buildActionMask = 2147483647;
+     files = ();
+     runOnlyForDeploymentPostprocessing = 0;
+   };
+   600000000000000000000008 = {
+     isa = PBXResourcesBuildPhase;
+     buildActionMask = 2147483647;
+     files = ();
+     runOnlyForDeploymentPostprocessing = 0;
+   };
+   600000000000000000000009 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DepthProbe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+   600000000000000000000010 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeApp.swift; sourceTree = "<group>"; };
+   600000000000000000000011 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepthEngine.swift; sourceTree = "<group>"; };
+   600000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+   600000000000000000000013 = {isa = PBXBuildFile; fileRef = 600000000000000000000010; };
+   600000000000000000000014 = {isa = PBXBuildFile; fileRef = 600000000000000000000011; };
+   600000000000000000000020 = {
+     isa = XCConfigurationList;
+     buildConfigurations = (600000000000000000000022, 600000000000000000000023,);
+     defaultConfigurationIsVisible = 0;
+     defaultConfigurationName = Release;
+   };
+   600000000000000000000021 = {
+     isa = XCConfigurationList;
+     buildConfigurations = (600000000000000000000024, 600000000000000000000025,);
+     defaultConfigurationIsVisible = 0;
+     defaultConfigurationName = Release;
+   };
+   600000000000000000000022 = {
+     isa = XCBuildConfiguration;
+     buildSettings = {
+       CLANG_ENABLE_MODULES = YES;
+       CLANG_ENABLE_OBJC_ARC = YES;
+       DEBUG_INFORMATION_FORMAT = dwarf;
+       ENABLE_TESTABILITY = YES;
+       IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+       SDKROOT = iphoneos;
+       ONLY_ACTIVE_ARCH = YES;
+       SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+       SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+     };
+     name = Debug;
+   };
+   600000000000000000000023 = {
+     isa = XCBuildConfiguration;
+     buildSettings = {
+       CLANG_ENABLE_MODULES = YES;
+       CLANG_ENABLE_OBJC_ARC = YES;
+       DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+       IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+       SDKROOT = iphoneos;
+       SWIFT_COMPILATION_MODE = wholemodule;
+       VALIDATE_PRODUCT = YES;
+     };
+     name = Release;
+   };
+   600000000000000000000024 = {
+     isa = XCBuildConfiguration;
+     buildSettings = {
+       CODE_SIGN_STYLE = Automatic;
+       CURRENT_PROJECT_VERSION = 1;
+       GENERATE_INFOPLIST_FILE = NO;
+       INFOPLIST_FILE = DepthProbe/Info.plist;
+       LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+       MARKETING_VERSION = 0.1;
+       PRODUCT_BUNDLE_IDENTIFIER = lab.s60.DepthProbe17;
+       PRODUCT_NAME = "$(TARGET_NAME)";
+       SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+       SUPPORTS_MACCATALYST = NO;
+       SWIFT_VERSION = 5.0;
+       TARGETED_DEVICE_FAMILY = 1;
+     };
+     name = Debug;
+   };
+   600000000000000000000025 = {
+     isa = XCBuildConfiguration;
+     buildSettings = {
+       CODE_SIGN_STYLE = Automatic;
+       CURRENT_PROJECT_VERSION = 1;
+       GENERATE_INFOPLIST_FILE = NO;
+       INFOPLIST_FILE = DepthProbe/Info.plist;
+       LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
+       MARKETING_VERSION = 0.1;
+       PRODUCT_BUNDLE_IDENTIFIER = lab.s60.DepthProbe17;
+       PRODUCT_NAME = "$(TARGET_NAME)";
+       SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+       SUPPORTS_MACCATALYST = NO;
+       SWIFT_VERSION = 5.0;
+       TARGETED_DEVICE_FAMILY = 1;
+     };
+     name = Release;
+   };
+ };
+ rootObject = 600000000000000000000001;
+}
