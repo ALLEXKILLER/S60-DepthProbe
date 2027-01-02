@@ -12,7 +12,7 @@
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>LSRequiresIPhoneOS</key><true/>
-<key>NSCameraUsageDescription</key><string>采集前置原深感深度和彩色画面，用于静态测量或手动开启的有线电脑三维重建。</string>
+<key>NSCameraUsageDescription</key><string>使用前置原深感扫描物体，或后置相机和激光雷达扫描环境。开启 USB 传输后，电脑接收彩色图与深度，环境模式另含相对位姿。</string>
 <key>UIFileSharingEnabled</key><true/>
 <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 <key>UIApplicationSceneManifest</key>

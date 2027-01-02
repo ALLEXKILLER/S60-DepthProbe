@@ -92,9 +92,6 @@ final class Cable {
 
     func send(seconds: Double, now: Double, width: Int, height: Int, depth: UnsafeRawPointer,
               pitch: Int, video: CVPixelBuffer?, cal: Calibration, flags: UInt32) {
-        guard let c = client else { return }
-        requested = false
-        lastFrame = now
         seq &+= 1
         var rgb: CVPixelBuffer?
         if let video, CVPixelBufferLockBaseAddress(video, .readOnly) == kCVReturnSuccess { rgb = video }
@@ -104,6 +101,21 @@ final class Cable {
                                 depth: depth, pitch: pitch, bgra: rgb.flatMap { CVPixelBufferGetBaseAddress($0).map { UnsafeRawPointer($0) } },
                                 rgbWidth: rgb.map { CVPixelBufferGetWidth($0) } ?? 0, rgbHeight: rgb.map { CVPixelBufferGetHeight($0) } ?? 0,
                                 rgbPitch: rgb.map { CVPixelBufferGetBytesPerRow($0) } ?? 0)
+        deliver(frame, now: now, width: width, height: height)
+    }
+
+    func sendArea(now: Double, seconds: Double, width: Int, height: Int, tracking: Bool, camera: [Float],
+                  pose: [Float], lock: UInt32, pixels: [UInt16]) {
+        seq &+= 1
+        let frame = Wire.area(width: width, height: height, seq: seq, seconds: seconds, tracking: tracking,
+                              camera: camera, pose: pose, lock: lock, pixels: pixels)
+        deliver(frame, now: now, width: width, height: height)
+    }
+
+    private func deliver(_ frame: Data, now: Double, width: Int, height: Int) {
+        guard let c = client else { return }
+        requested = false
+        lastFrame = now
         c.send(content: frame, completion: .contentProcessed { [weak self, weak c] error in
             guard let self, let c, c === self.client else { return }
             if error != nil { self.disconnect(); return }

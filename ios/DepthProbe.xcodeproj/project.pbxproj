@@ -125,11 +125,11 @@
      isa = XCBuildConfiguration;
      buildSettings = {
        CODE_SIGN_STYLE = Automatic;
-       CURRENT_PROJECT_VERSION = 2;
+       CURRENT_PROJECT_VERSION = 3;
        GENERATE_INFOPLIST_FILE = NO;
        INFOPLIST_FILE = DepthProbe/Info.plist;
        LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
-       MARKETING_VERSION = 2.0;
+       MARKETING_VERSION = 2.1;
        PRODUCT_BUNDLE_IDENTIFIER = lab.s60.DepthProbe17;
        PRODUCT_NAME = "$(TARGET_NAME)";
        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -143,11 +143,11 @@
      isa = XCBuildConfiguration;
      buildSettings = {
        CODE_SIGN_STYLE = Automatic;
-       CURRENT_PROJECT_VERSION = 2;
+       CURRENT_PROJECT_VERSION = 3;
        GENERATE_INFOPLIST_FILE = NO;
        INFOPLIST_FILE = DepthProbe/Info.plist;
        LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
-       MARKETING_VERSION = 2.0;
+       MARKETING_VERSION = 2.1;
        PRODUCT_BUNDLE_IDENTIFIER = lab.s60.DepthProbe17;
        PRODUCT_NAME = "$(TARGET_NAME)";
        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

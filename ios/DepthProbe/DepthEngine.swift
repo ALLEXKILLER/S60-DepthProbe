@@ -2,6 +2,8 @@ import Foundation
 import AVFoundation
 import UIKit
 import Combine
+import ARKit
+import simd
 
 // Depth and calibration stay in the sensor's unmirrored coordinate system.
 // Swift's Data representation in a JSONEncoder is base64. No color or audio is saved.
@@ -55,8 +57,19 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     private var sync: AVCaptureDataOutputSynchronizer?
     func transmit(_ enable: Bool) {
         queue.async {
-            if enable && self.active { self.cable.start() }
-            else { self.cable.stop() }
+            if enable && self.active {
+                if self.areaMode {
+                    guard let point = self.candidate, ProcessInfo.processInfo.systemUptime - self.lastPreview < 0.5 else {
+                        self.report("等待跟踪和中心深度稳定，再次锁定。",ready:false)
+                        return
+                    }
+                    self.origin = AreaOrigin(center:point.center,fromWorld:point.fromWorld,lock:UInt32.random(in:1...UInt32.max))
+                }
+                self.cable.start()
+            } else {
+                self.origin = nil
+                self.cable.stop()
+            }
         }
     }
     @Published private(set) var status = "正在检查相机权限"
@@ -70,6 +83,10 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     private let stream = AVCaptureDepthDataOutput()
     private var configured = false
     private var active = false
+    private var areaMode = false
+    private var room: ARSession?
+    private var candidate: AreaOrigin?
+    private var origin: AreaOrigin?
     private var batch: String?
     private var samples = [Reading]()
     private var nextSample = 0.0
@@ -77,9 +94,23 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     private var lastPreview = -Double.infinity
     private var lastArrival = 0.0
 
-    func run() {
+    func run(area: Bool) {
         queue.async {
+            if self.active && self.areaMode == area {return}
             self.active = true
+            self.areaMode = area
+            self.room?.pause()
+            self.room?.delegate = nil
+            self.room = nil
+            self.candidate = nil
+            self.origin = nil
+            if self.session.isRunning {self.session.stopRunning()}
+            DispatchQueue.main.async {
+                self.preview = nil
+                self.ready = false
+                self.range = "等待深度"
+                self.status = "正在切换相机"
+            }
             switch AVCaptureDevice.authorizationStatus(for: .video) {
             case .authorized:
                 self.startSession()
@@ -99,6 +130,11 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     func stop() {
         queue.async {
             self.active = false
+            self.room?.pause()
+            self.room?.delegate = nil
+            self.room = nil
+            self.candidate = nil
+            self.origin = nil
             self.cable.stop()
             if self.session.isRunning { self.session.stopRunning() }
             self.batch = nil
@@ -121,6 +157,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
 
     private func startSession() {
         guard active else { return }
+        if areaMode {startArea(); return}
         if !configured {
             guard let device = AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front) else {
                 report("需要带有前置原深感相机的 iPhone 真机。", ready: false)
@@ -207,7 +244,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
             report("等待前置 TrueDepth 输出", ready: false)
             session.startRunning()
             queue.asyncAfter(deadline: .now() + 4) {
-                if self.active && self.lastArrival == 0 {
+                if self.active && !self.areaMode && self.lastArrival == 0 {
                     self.report("没有收到深度帧。检查相机占用，切到后台再返回。", ready: false)
                 }
             }
@@ -255,7 +292,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     }
 
     private func process(_ data: AVDepthData, timestamp: CMTime, video: CVPixelBuffer?) {
-        guard active else { return }
+        guard active && !areaMode else { return }
         let now = ProcessInfo.processInfo.systemUptime
         lastArrival = now
         let render = now - lastPreview >= 0.12
@@ -362,5 +399,159 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
                                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
                                provider: data, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
         return UIImage(cgImage: cg)
+    }
+}
+
+// The anchor's positive Z points away from the user along the horizontal
+// component of the initial gaze. Down follows gravity, independent of phone roll.
+private struct AreaOrigin {
+    let center: SIMD3<Float>
+    let fromWorld: simd_float3x3
+    let lock: UInt32
+}
+
+extension DepthEngine: ARSessionDelegate {
+    private func startArea(){
+        guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
+            report("此设备不支持后置 LiDAR 场景深度。", ready:false)
+            return
+        }
+        let config = ARWorldTrackingConfiguration()
+        config.frameSemantics = [.sceneDepth]
+        config.worldAlignment = .gravity
+        let ar = ARSession()
+        ar.delegateQueue = queue
+        ar.delegate = self
+        room = ar
+        lastPreview = -.infinity
+        report("缓慢扫过有纹理的墙角，建立跟踪。", ready:false)
+        ar.run(config, options:[.resetTracking,.removeExistingAnchors])
+    }
+
+    func sessionWasInterrupted(_ session: ARSession) {
+        guard session === room else { return }
+        cable.stop()
+        origin = nil
+        candidate = nil
+        report("相机已中断。保存电脑端模型，恢复后重新选区。", ready:false)
+    }
+
+    func session(_ session: ARSession, didFailWithError error: Error) {
+        guard session === room else { return }
+        cable.stop()
+        origin = nil
+        candidate = nil
+        report("环境跟踪中断，请切换模式重试。" + error.localizedDescription, ready:false)
+    }
+
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard active, areaMode, session === room, let scene = frame.sceneDepth else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let render = now - lastPreview >= 0.1
+        let send = cable.wants(now)
+        guard render || send else { return }
+        var tracking = false
+        var prompt = "慢移手机，先拍到墙角、床沿等清晰特征"
+        switch frame.camera.trackingState {
+        case .normal:
+            tracking = true
+            prompt = "对准目标中心，保持手机平稳"
+        case .limited(.excessiveMotion):
+            prompt = "移动过快，请放慢。当前帧跳过。"
+        case .limited(.relocalizing):
+            prompt = "返回之前的角度，等待重新定位"
+        default: break
+        }
+        let depth = scene.depthMap
+        let rgb = frame.capturedImage
+        let confidence = scene.confidenceMap
+        guard CVPixelBufferGetPlaneCount(rgb)==2,
+              CVPixelBufferLockBaseAddress(depth,.readOnly) == kCVReturnSuccess else { return }
+        defer { CVPixelBufferUnlockBaseAddress(depth,.readOnly) }
+        guard CVPixelBufferLockBaseAddress(rgb,.readOnly) == kCVReturnSuccess else { return }
+        defer { CVPixelBufferUnlockBaseAddress(rgb,.readOnly) }
+        if let confidence, CVPixelBufferLockBaseAddress(confidence,.readOnly) != kCVReturnSuccess { return }
+        defer { if let confidence { CVPixelBufferUnlockBaseAddress(confidence,.readOnly) } }
+        guard let d = CVPixelBufferGetBaseAddress(depth),
+              let luma = CVPixelBufferGetBaseAddressOfPlane(rgb,0),
+              let chroma = CVPixelBufferGetBaseAddressOfPlane(rgb,1) else {return}
+        let w = CVPixelBufferGetWidth(depth), h = CVPixelBufferGetHeight(depth)
+        let rw = CVPixelBufferGetWidth(rgb), rh = CVPixelBufferGetHeight(rgb)
+        let ds = CVPixelBufferGetBytesPerRow(depth)
+        let ys = CVPixelBufferGetBytesPerRowOfPlane(rgb,0)
+        let cs = CVPixelBufferGetBytesPerRowOfPlane(rgb,1)
+        let quality = confidence.flatMap { CVPixelBufferGetBaseAddress($0) }
+        let stride = confidence.map { CVPixelBufferGetBytesPerRow($0) } ?? 0
+        var samples = [UInt16](repeating:0,count:w*h*2)
+        var image = [UInt8](repeating:255,count:render ? w*h*4 : 0)
+        var mid = [Float]()
+        for y in 0..<h {
+            let row = d.advanced(by:y*ds).assumingMemoryBound(to:Float.self)
+            let conf = quality?.advanced(by:y*stride).assumingMemoryBound(to:UInt8.self)
+            let v = (2*y+1)*rh/(2*h)
+            let yr = luma.advanced(by:v*ys).assumingMemoryBound(to:UInt8.self)
+            let uv = chroma.advanced(by:(v/2)*cs).assumingMemoryBound(to:UInt8.self)
+            for x in 0..<w {
+                let z = row[x], i = y*w+x
+                if z >= 0.2 && z <= 5 && (conf?[x] ?? 1)>0 {
+                    samples[i*2] = UInt16(z*8000+0.5)
+                    if abs(x-w/2)<=3 && abs(y-h/2)<=3 { mid.append(z) }
+                }
+                let u = (2*x+1)*rw/(2*w), c = u & ~1
+                let y0 = Float(yr[u]), cb = Float(uv[c])-128, cr = Float(uv[c+1])-128
+                let r = UInt8(clamping:Int(y0+1.402*cr))
+                let g = UInt8(clamping:Int(y0-0.344136*cb-0.714136*cr))
+                let b = UInt8(clamping:Int(y0+1.772*cb))
+                samples[2*i+1] = (UInt16(r>>3)<<11) | (UInt16(g>>2)<<5) | UInt16(b>>3)
+                if render { image[4*i] = r; image[4*i+1] = g; image[4*i+2] = b }
+            }
+        }
+        let k = frame.camera.intrinsics
+        let tr = frame.camera.transform
+        let right = SIMD3<Float>(tr.columns.0.x,tr.columns.0.y,tr.columns.0.z)
+        let down = -SIMD3<Float>(tr.columns.1.x,tr.columns.1.y,tr.columns.1.z)
+        let forward = -SIMD3<Float>(tr.columns.2.x,tr.columns.2.y,tr.columns.2.z)
+        let position = SIMD3<Float>(tr.columns.3.x,tr.columns.3.y,tr.columns.3.z)
+        if render {
+            lastPreview = now
+            mid.sort()
+            let z:Float = mid.count >= 10 ? mid[mid.count/2] : 0
+            let ready = tracking && z>0
+            candidate = nil
+            if ready && origin == nil {
+                let x = (Float(rw)*0.5-k.columns.2.x)/k.columns.0.x
+                let y = (Float(rh)*0.5-k.columns.2.y)/k.columns.1.y
+                let target = position + (right*x + down*y + forward)*z
+                let vertical = SIMD3<Float>(0,-1,0)
+                let flat = SIMD3<Float>(forward.x,0,forward.z)
+                let heading = simd_length(flat)>0.05 ? simd_normalize(flat) : SIMD3<Float>(0,0,-1)
+                let axes = simd_float3x3(columns:(simd_cross(vertical,heading),vertical,heading))
+                candidate = AreaOrigin(center:target,fromWorld:axes.transpose,lock:0)
+            }
+            if tracking {
+                if origin != nil { prompt = "中心已锁定。在电脑选边长并开始，慢移补扫。" }
+                else if !ready { prompt = "中心深度不足，请避开玻璃、反光或过远的表面" }
+            }
+            let thumb = Self.thumbnail(image,width:w,height:h)
+            let text = (z>0 ? String(format:"%.2f m",z) : "中心无深度") + (tracking ? "  ·  跟踪正常" : "  ·  暂停融合")
+            let hint = prompt
+            DispatchQueue.main.async {
+                self.preview = thumb
+                self.range = text
+                self.status = hint
+                self.ready = ready
+            }
+        }
+        if send, let origin {
+            var pose = [Float]()
+            for axis in [right,down,forward,(position-origin.center)*1000] {
+                let a = origin.fromWorld*axis
+                pose += [a.x,a.y,a.z]
+            }
+            let camera = [k.columns.0.x,k.columns.1.y,k.columns.2.x,k.columns.2.y,
+                          Float(rw),Float(rh),Float(rw)/2,Float(rh)/2]
+            cable.sendArea(now:now,seconds:frame.timestamp,width:w,height:h,tracking:tracking,
+                           camera:camera,pose:pose,lock:origin.lock,pixels:samples)
+        }
     }
 }

@@ -1,6 +1,9 @@
 name: Build unsigned iOS IPA
 
 on:
+  push:
+    branches: [feature/area-v21]
+    paths: ["ios/**"]
   workflow_dispatch:
     inputs:
       intel:
@@ -40,6 +43,7 @@ jobs:
             build/DepthProbe-unsigned.ipa
             build/SHA256SUMS.txt
             build/WireCheck.bin
+            build/WireCheck.bin.room
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
