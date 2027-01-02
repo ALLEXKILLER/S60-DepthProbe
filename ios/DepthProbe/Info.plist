@@ -12,7 +12,7 @@
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>LSRequiresIPhoneOS</key><true/>
-<key>NSCameraUsageDescription</key><string>使用前置原深感扫描物体，或后置相机和激光雷达扫描环境。开启 USB 传输后，电脑接收彩色图与深度，环境模式另含相对位姿。</string>
+<key>NSCameraUsageDescription</key><string>前置原深感扫描物体，免纸时用后摄辅助跟踪手机移动。后置环境模式用激光雷达。USB 开启后传输所选相机的彩色、深度和可用位姿。</string>
 <key>UIFileSharingEnabled</key><true/>
 <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 <key>UIApplicationSceneManifest</key>

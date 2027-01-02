@@ -44,6 +44,7 @@ jobs:
             build/SHA256SUMS.txt
             build/WireCheck.bin
             build/WireCheck.bin.room
+            build/WireCheck.bin.object
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

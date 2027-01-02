@@ -34,6 +34,12 @@ enum WireCheck {
         precondition(frame.count == 124+w*h*4 && frame.prefix(8) == Data("S60USB3\n".utf8))
         precondition(frame[72] == 77 && Array(frame[124..<128]) == [192,93,2,242])
         try frame.write(to: URL(fileURLWithPath:CommandLine.arguments[1]+".room"))
-        print("Front and area fixtures validated. Only synthetic input used.")
+        let object = Wire.area(width:w,height:h,seq:37,seconds:3,tracking:true,
+                               camera:[150,150,80,60,160,120,80,60],
+                               pose:[1,0,0,0,1,0,0,0,1,0,0,-300],lock:85,pixels:room,
+                               front:true,relative:true,lut:[0,0])
+        precondition(object.count == 132+w*h*4 && object[20] == 13 && object[64] == 2)
+        try object.write(to: URL(fileURLWithPath:CommandLine.arguments[1]+".object"))
+        print("Front TrueDepth v2/v3 and rear area fixtures validated. Only synthetic input used.")
     }
 }

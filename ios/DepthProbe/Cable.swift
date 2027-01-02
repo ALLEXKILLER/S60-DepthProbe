@@ -105,10 +105,10 @@ final class Cable {
     }
 
     func sendArea(now: Double, seconds: Double, width: Int, height: Int, tracking: Bool, camera: [Float],
-                  pose: [Float], lock: UInt32, pixels: [UInt16]) {
+                  pose: [Float], lock: UInt32, pixels: [UInt16], front: Bool, relative: Bool, lut: [Float]) {
         seq &+= 1
         let frame = Wire.area(width: width, height: height, seq: seq, seconds: seconds, tracking: tracking,
-                              camera: camera, pose: pose, lock: lock, pixels: pixels)
+                              camera: camera, pose: pose, lock: lock, pixels: pixels, front: front, relative: relative, lut: lut)
         deliver(frame, now: now, width: width, height: height)
     }
 

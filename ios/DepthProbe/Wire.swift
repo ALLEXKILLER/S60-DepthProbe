@@ -41,17 +41,20 @@ enum Wire {
     }
 
     // Local camera-to-box axes, then translation in millimetres. The lock id
-    // changes whenever the operator picks a new origin. Depth steps are 1/8 mm.
+    // changes whenever the operator picks a new origin. Depth steps are 1/32 mm for TrueDepth, 1/8 mm for LiDAR.
     static func area(width: Int, height: Int, seq: UInt32, seconds: Double, tracking: Bool,
-                     camera: [Float], pose: [Float], lock: UInt32, pixels: [UInt16]) -> Data {
+                     camera: [Float], pose: [Float], lock: UInt32, pixels: [UInt16],
+                     front: Bool = false, relative: Bool = false, lut: [Float] = []) -> Data {
         var result = Data("S60USB3\n".utf8)
-        let fields: [UInt32] = [UInt32(width), UInt32(height), seq, tracking ? 1 : 17]
+        let flags: UInt32 = (tracking ? 1 : 17) | (front ? 8 : 0) | (relative ? 4 : 0)
+        let fields: [UInt32] = [UInt32(width), UInt32(height), seq, flags]
         fields.withUnsafeBytes { result.append(contentsOf:$0) }
         var time = seconds
         withUnsafeBytes(of: &time) { result.append(contentsOf:$0) }
         camera.withUnsafeBytes { result.append(contentsOf:$0) }
-        [UInt32(0),UInt32(pixels.count*2),lock].withUnsafeBytes { result.append(contentsOf:$0) }
+        [UInt32(lut.count),UInt32(pixels.count*2),lock].withUnsafeBytes { result.append(contentsOf:$0) }
         pose.withUnsafeBytes { result.append(contentsOf:$0) }
+        lut.withUnsafeBytes { result.append(contentsOf:$0) }
         pixels.withUnsafeBytes { result.append(contentsOf:$0) }
         return result
     }

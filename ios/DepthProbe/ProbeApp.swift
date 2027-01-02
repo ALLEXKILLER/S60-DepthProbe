@@ -10,9 +10,9 @@ struct DepthProbeApp: App {
 struct CaptureView: View {
     @StateObject private var device = DepthEngine()
     @Environment(\.scenePhase) private var phase
-    @State private var mode = 0
+    @State private var mode = 3
     private var live: Bool {mode != 2}
-    private var area: Bool {mode == 1}
+    private var area: Bool {mode == 1 || mode == 3}
     @State private var group = "A"
     @State private var rotation = 0
     @State private var help = false
@@ -28,9 +28,10 @@ struct CaptureView: View {
                 Button("说明") { help = true }
             }
             Picker("采集方式", selection: $mode) {
-                Text("前置物体").tag(0)
-                Text("后置免纸 / 环境").tag(1)
-                Text("静态测量").tag(2)
+                Text("前置免纸").tag(3)
+                Text("前置纸质").tag(0)
+                Text("后置环境").tag(1)
+                Text("测量").tag(2)
             }
             .pickerStyle(.segmented)
             .disabled(device.streaming || device.recording)
@@ -73,11 +74,11 @@ struct CaptureView: View {
                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     .frame(minHeight: 42)
                 Button { device.transmit(!device.streaming) } label: {
-                    Label(device.streaming ? "停止传输" : (area ? "锁定中心并传输" : "开启 USB 传输"),
+                    Label(device.streaming ? "停止传输" : (mode == 1 ? "锁定中心并传输" : "开启 USB 传输"),
                           systemImage: device.streaming ? "stop.fill" : "cable.connector")
                       .font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 54)
                       .background(device.streaming ? Color.orange : tint, in: RoundedRectangle(cornerRadius: 15))
-                }.disabled(!device.streaming && (device.preview == nil || (area && !device.ready)))
+                }.disabled(!device.streaming && (device.preview == nil || (mode == 1 && !device.ready)))
             } else {
                 Picker("组别",selection:$group) {
                     Text("A 组").tag("A")
@@ -103,26 +104,28 @@ struct CaptureView: View {
         .padding(.horizontal,20).padding(.vertical,12)
         .background(Color(red:0.039,green:0.089,blue:0.121).ignoresSafeArea())
         .preferredColorScheme(.dark).tint(tint)
-        .onAppear { device.run(area: area) }
+        .onAppear { device.run(area:area,front:mode == 3) }
         .onChange(of: mode) { _, value in
             rotation = value == 1 ? 1 : 0
-            device.run(area:value == 1)
+            device.run(area:area,front:value == 3)
         }
         .onChange(of: phase) { _, value in
-            if value == .active { device.run(area:area) }
+            if value == .active { device.run(area:area,front:mode == 3) }
             if value == .background { device.stop() }
         }
         .onChange(of: device.streaming) { _, active in UIApplication.shared.isIdleTimerDisabled = active }
         .sheet(isPresented:$help) {
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
-                    Text("后置免纸 / 环境").font(.title2.bold())
+                    Text("前置免纸 · 实验").font(.title2.bold())
+                    Text("用前置原深感采集物体，后置相机只辅助 ARKit 估计手机运动。免纸时让背面镜头看到固定环境。电脑上冻结并框选目标，再缓慢绕行。不会传输后置图像或人脸锚点。")
+                    Text("后置环境").font(.title2.bold())
                     Text("保持目标静止，先扫过有特征的墙角或桌面。跟踪正常后对准目标，点锁定中心并传输。请只在可信的电脑旁使用。")
-                    Text("电脑选择环境区域可扫描墙面或床边。小件可以在电脑冻结图像后框选。缓慢移动手机补足各面，纯白、反光表面可能丢失跟踪。重新锁定前请先导出电脑上的模型。")
-                    Text("前置直扫").font(.title2.bold())
+                    Text("电脑选择环境区域可扫描墙面或床边。缓慢移动手机补足各面，纯白、反光表面可能丢失跟踪。重新锁定前请先导出电脑上的模型。")
+                    Text("前置纸质").font(.title2.bold())
                     Text("用可传数据的线连接已信任的 Windows 电脑。先打开电脑端，选择 USB，再点手机的开启传输。保持 App 在前台。")
                     Text("目标保持静止，前置相机朝向目标，从约 30 cm 开始。先在电脑上确认点云，再开始重建。缓慢改变角度，用重叠区域跟踪。")
-                    Text("前置模式显示深度预览。旋转预览不改变传输和保存的坐标。黑色代表无深度或超出预览范围。仅向你信任的电脑开启传输。")
+                    Text("前置纸质模式显示深度预览。旋转预览不改变传输和保存的坐标。黑色代表无深度或超出预览范围。仅向你信任的电脑开启传输。")
                     Text("静态测量保留原有 TDProbe/1 格式。点采集后约 1.2 秒开始记录，请保持静止。可通过「文件」找回以前的测量。")
                     Button("完成") { help = false }.buttonStyle(.borderedProminent)
                 }.padding(22)

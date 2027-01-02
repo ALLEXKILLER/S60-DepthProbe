@@ -58,7 +58,10 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     func transmit(_ enable: Bool) {
         queue.async {
             if enable && self.active {
-                if self.areaMode {
+                if self.frontAR {
+                    self.origin = AreaOrigin(center:.zero,fromWorld:simd_float3x3(diagonal:SIMD3<Float>(1,-1,-1)),
+                                             lock:UInt32.random(in:1...UInt32.max))
+                } else if self.areaMode {
                     guard let point = self.candidate, ProcessInfo.processInfo.systemUptime - self.lastPreview < 0.5 else {
                         self.report("等待跟踪和中心深度稳定，再次锁定。",ready:false)
                         return
@@ -84,6 +87,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     private var configured = false
     private var active = false
     private var areaMode = false
+    private var frontAR = false
     private var room: ARSession?
     private var candidate: AreaOrigin?
     private var origin: AreaOrigin?
@@ -94,11 +98,12 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     private var lastPreview = -Double.infinity
     private var lastArrival = 0.0
 
-    func run(area: Bool) {
+    func run(area: Bool, front: Bool) {
         queue.async {
-            if self.active && self.areaMode == area {return}
+            if self.active && self.areaMode == area && self.frontAR == front {return}
             self.active = true
             self.areaMode = area
+            self.frontAR = front
             self.room?.pause()
             self.room?.delegate = nil
             self.room = nil
@@ -412,20 +417,36 @@ private struct AreaOrigin {
 
 extension DepthEngine: ARSessionDelegate {
     private func startArea(){
-        guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
-            report("此设备不支持后置 LiDAR 场景深度。", ready:false)
-            return
+        let config: ARConfiguration
+        if frontAR {
+            guard ARFaceTrackingConfiguration.isSupported, ARFaceTrackingConfiguration.supportsWorldTracking else {
+                report("本机不支持前置同步定位，请切换前置纸质模式。",ready:false)
+                return
+            }
+            let face = ARFaceTrackingConfiguration()
+            face.isWorldTrackingEnabled = true
+            config = face
+        }else{
+            guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) else {
+                report("此设备不支持后置 LiDAR 场景深度。", ready:false)
+                return
+            }
+            let world = ARWorldTrackingConfiguration()
+            world.frameSemantics = [.sceneDepth]
+            config = world
         }
-        let config = ARWorldTrackingConfiguration()
-        config.frameSemantics = [.sceneDepth]
         config.worldAlignment = .gravity
         let ar = ARSession()
         ar.delegateQueue = queue
         ar.delegate = self
         room = ar
         lastPreview = -.infinity
-        report("缓慢扫过有纹理的墙角，建立跟踪。", ready:false)
+        report(frontAR ? "前置对准物体，同时让背面相机看到静止环境。" : "缓慢扫过有纹理的墙角，建立跟踪。", ready:false)
         ar.run(config, options:[.resetTracking,.removeExistingAnchors])
+        queue.asyncAfter(deadline:.now()+5) { [weak self, weak ar] in
+            guard let self, let ar, self.room === ar, self.lastPreview == -.infinity else {return}
+            self.report(self.frontAR ? "未收到同步前置深度，可换前置纸质模式。" : "未收到环境深度，请切换模式重试。",ready:false)
+        }
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
@@ -445,7 +466,7 @@ extension DepthEngine: ARSessionDelegate {
     }
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard active, areaMode, session === room, let scene = frame.sceneDepth else { return }
+        guard active, areaMode, session === room else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let render = now - lastPreview >= 0.1
         let send = cable.wants(now)
@@ -462,9 +483,28 @@ extension DepthEngine: ARSessionDelegate {
             prompt = "返回之前的角度，等待重新定位"
         default: break
         }
-        let depth = scene.depthMap
+        let depth: CVPixelBuffer
+        var confidence: CVPixelBuffer?
+        var calibration: Calibration?
+        var relative = false
+        if frontAR {
+            guard let front = frame.capturedDepthData else {return}
+            let converted = front.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32)
+            depth = converted.depthDataMap
+            if let data = converted.cameraCalibrationData ?? front.cameraCalibrationData {
+                calibration = Calibration(data)
+            }
+            relative = converted.depthDataAccuracy == .relative
+            if abs(frame.capturedDepthDataTimestamp-frame.timestamp)>0.035 {
+                tracking = false
+                prompt = "前置深度与位姿不同步，当前帧跳过。"
+            }
+        } else {
+            guard let scene = frame.sceneDepth else {return}
+            depth = scene.depthMap
+            confidence = scene.confidenceMap
+        }
         let rgb = frame.capturedImage
-        let confidence = scene.confidenceMap
         guard CVPixelBufferGetPlaneCount(rgb)==2,
               CVPixelBufferLockBaseAddress(depth,.readOnly) == kCVReturnSuccess else { return }
         defer { CVPixelBufferUnlockBaseAddress(depth,.readOnly) }
@@ -477,6 +517,33 @@ extension DepthEngine: ARSessionDelegate {
               let chroma = CVPixelBufferGetBaseAddressOfPlane(rgb,1) else {return}
         let w = CVPixelBufferGetWidth(depth), h = CVPixelBufferGetHeight(depth)
         let rw = CVPixelBufferGetWidth(rgb), rh = CVPixelBufferGetHeight(rgb)
+        let k = frame.camera.intrinsics
+        let tr = frame.camera.transform
+        var right = SIMD3<Float>(tr.columns.0.x,tr.columns.0.y,tr.columns.0.z)
+        var down = -SIMD3<Float>(tr.columns.1.x,tr.columns.1.y,tr.columns.1.z)
+        var forward = -SIMD3<Float>(tr.columns.2.x,tr.columns.2.y,tr.columns.2.z)
+        let position = SIMD3<Float>(tr.columns.3.x,tr.columns.3.y,tr.columns.3.z)
+        var flip = false
+        if frontAR {
+            // Recover raw image axes from ARKit's own projection and display
+            // transforms, accounting for rotation and front image mirroring.
+            let size = frame.camera.imageResolution
+            let display = frame.displayTransform(for:.landscapeRight,viewportSize:size)
+            let projection = frame.camera.projectionMatrix(for:.landscapeRight,viewportSize:size,zNear:0.01,zFar:10)
+            let inv = (projection * frame.camera.viewMatrix(for:.landscapeRight)).inverse
+            func ray(_ x: CGFloat,_ y: CGFloat) -> SIMD3<Float> {
+                let uv = CGPoint(x:x,y:y).applying(display)
+                let p = inv * SIMD4<Float>(Float(2*uv.x-1),Float(1-2*uv.y),0.95,1)
+                return SIMD3<Float>(p.x,p.y,p.z)/p.w-position
+            }
+            let u = CGFloat(k.columns.2.x)/size.width, v = CGFloat(k.columns.2.y)/size.height
+            let mid = ray(u,v)
+            right = simd_normalize(ray(u+0.25,v)-mid)
+            down = simd_normalize(ray(u,v+0.25)-mid)
+            forward = simd_normalize(simd_cross(right,down))
+            flip = simd_dot(mid,forward) < 0
+            if flip {right = -right; forward = -forward}
+        }
         let ds = CVPixelBufferGetBytesPerRow(depth)
         let ys = CVPixelBufferGetBytesPerRowOfPlane(rgb,0)
         let cs = CVPixelBufferGetBytesPerRowOfPlane(rgb,1)
@@ -492,9 +559,9 @@ extension DepthEngine: ARSessionDelegate {
             let yr = luma.advanced(by:v*ys).assumingMemoryBound(to:UInt8.self)
             let uv = chroma.advanced(by:(v/2)*cs).assumingMemoryBound(to:UInt8.self)
             for x in 0..<w {
-                let z = row[x], i = y*w+x
-                if z >= 0.2 && z <= 5 && (conf?[x] ?? 1)>0 {
-                    samples[i*2] = UInt16(z*8000+0.5)
+                let z = row[x], i = y*w+(flip ? w-1-x : x)
+                if z >= (frontAR ? 0.08 : 0.2) && z <= (frontAR ? 0.85 : 5) && (conf?[x] ?? 1)>0 {
+                    samples[i*2] = UInt16(z*(frontAR ? 32000 : 8000)+0.5)
                     if abs(x-w/2)<=3 && abs(y-h/2)<=3 { mid.append(z) }
                 }
                 let u = (2*x+1)*rw/(2*w), c = u & ~1
@@ -506,19 +573,13 @@ extension DepthEngine: ARSessionDelegate {
                 if render { image[4*i] = r; image[4*i+1] = g; image[4*i+2] = b }
             }
         }
-        let k = frame.camera.intrinsics
-        let tr = frame.camera.transform
-        let right = SIMD3<Float>(tr.columns.0.x,tr.columns.0.y,tr.columns.0.z)
-        let down = -SIMD3<Float>(tr.columns.1.x,tr.columns.1.y,tr.columns.1.z)
-        let forward = -SIMD3<Float>(tr.columns.2.x,tr.columns.2.y,tr.columns.2.z)
-        let position = SIMD3<Float>(tr.columns.3.x,tr.columns.3.y,tr.columns.3.z)
         if render {
             lastPreview = now
             mid.sort()
             let z:Float = mid.count >= 10 ? mid[mid.count/2] : 0
             let ready = tracking && z>0
             candidate = nil
-            if ready && origin == nil {
+            if ready && origin == nil && !frontAR {
                 let x = (Float(rw)*0.5-k.columns.2.x)/k.columns.0.x
                 let y = (Float(rh)*0.5-k.columns.2.y)/k.columns.1.y
                 let target = position + (right*x + down*y + forward)*z
@@ -528,7 +589,10 @@ extension DepthEngine: ARSessionDelegate {
                 let axes = simd_float3x3(columns:(simd_cross(vertical,heading),vertical,heading))
                 candidate = AreaOrigin(center:target,fromWorld:axes.transpose,lock:0)
             }
-            if tracking {
+            if frontAR {
+                if tracking {prompt = "前置朝向静止物体，在电脑冻结画面并框选。"}
+                else if case .limited(.insufficientFeatures) = frame.camera.trackingState {prompt = "请保持后摄无遮挡，让它看到有纹理的静止环境。"}
+            } else if tracking {
                 if origin != nil { prompt = "中心已锁定。在电脑选边长并开始，慢移补扫。" }
                 else if !ready { prompt = "中心深度不足，请避开玻璃、反光或过远的表面" }
             }
@@ -548,10 +612,13 @@ extension DepthEngine: ARSessionDelegate {
                 let a = origin.fromWorld*axis
                 pose += [a.x,a.y,a.z]
             }
-            let camera = [k.columns.0.x,k.columns.1.y,k.columns.2.x,k.columns.2.y,
+            var camera = [k.columns.0.x,k.columns.1.y,k.columns.2.x,k.columns.2.y,
                           Float(rw),Float(rh),Float(rw)/2,Float(rh)/2]
+            if let cal = calibration {camera = [cal.fx,cal.fy,cal.cx,cal.cy,cal.rw,cal.rh,cal.lx,cal.ly]}
+            if flip {camera[2] = camera[4]-camera[2];camera[6] = camera[4]-camera[6]}
             cable.sendArea(now:now,seconds:frame.timestamp,width:w,height:h,tracking:tracking,
-                           camera:camera,pose:pose,lock:origin.lock,pixels:samples)
+                           camera:camera,pose:pose,lock:origin.lock,pixels:samples,
+                           front:frontAR,relative:relative,lut:calibration?.lut ?? [])
         }
     }
 }
