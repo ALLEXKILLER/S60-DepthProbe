@@ -9,3 +9,5 @@ iPhone front TrueDepth USB capture client for scanning one stationary object. iO
 - Build from this directory on macOS with Xcode using `bash ios/build-unsigned.sh`. The workflow tests encoding and filtering with synthetic input. The unsigned IPA requires personal device signing before installation.
 
 The desktop software, mechanical design and private capture data are outside this repository. Neither build success nor unit tests establish real measurement accuracy.
+
+The viewfinder uses native SwiftUI Liquid Glass controls on iOS 26 and 27. Reduced Transparency and older systems use bordered controls. The central reticle stays separate from the controls.

@@ -4,64 +4,123 @@ import SwiftUI
     var body: some Scene { WindowGroup { HandView() } }
 }
 
-struct HandView: View {
+private struct HandView: View {
     @StateObject private var engine = DepthEngine()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var free = false
     @State private var steady = true
     @State private var flip = false
-    private let mint = Color(red:0.34,green:0.9,blue:0.75)
-    var body: some View {
+    private let sea = Color(red:0.31, green:0.90, blue:0.75)
+
+    private var optics: some View {
         GeometryReader { g in
-            HStack(spacing:20) {
-                ZStack {
-                    RoundedRectangle(cornerRadius:22).fill(Color.white.opacity(0.06))
-                    if let image = engine.preview {
-                        Image(uiImage:image).resizable().scaledToFit().rotationEffect(.degrees(flip ? 180 : 0))
-                    } else {
-                        ProgressView()
-                    }
-                    Image(systemName:"plus").font(.title2).foregroundStyle(mint)
-                    VStack {
-                        HStack {
-                            Text("HAND    /    3.2").font(.caption.bold())
-                            Spacer()
-                            Button {flip.toggle()} label: {
-                                Image(systemName:"arrow.triangle.2.circlepath").padding(9)
-                            }.accessibilityLabel("翻转手机预览")
-                        }
-                        Spacer()
-                        Text(engine.range).font(.caption.monospacedDigit())
-                            .padding(7).background(.black.opacity(0.66),in:Capsule())
-                    }.padding(10)
-                }.clipShape(RoundedRectangle(cornerRadius:22)).frame(width:g.size.width*0.45)
-                VStack(alignment:.leading,spacing:10) {
-                    Label("前置 TrueDepth",systemImage:"viewfinder").font(.headline)
-                    Picker("定位",selection:$free) {
-                        Text("定位纸").tag(false)
-                        Text("免纸框选").tag(true)
-                    }.pickerStyle(.segmented).disabled(engine.streaming)
-                    if free {
-                        Text("后摄辅助跟踪，须保持后摄无遮挡。").font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        Toggle("静止处三帧降噪",isOn:$steady)
-                            .font(.subheadline).disabled(engine.streaming)
-                    }
-                    Text(engine.status).font(.subheadline).lineLimit(3).minimumScaleFactor(0.8)
+            ZStack {
+                Color(red:0.027, green:0.05, blue:0.072)
+                if let image = engine.preview {
+                    Image(uiImage:image).resizable().scaledToFit()
+                        .rotationEffect(.degrees(flip ? 180:0))
+                        .accessibilityHidden(true)
+                } else {
+                    ProgressView().controlSize(.large)
+                }
+                LinearGradient(colors:[.black.opacity(0.50),.clear,.clear,.black.opacity(0.65)],
+                               startPoint:.top,endPoint:.bottom).allowsHitTesting(false)
+                Image(systemName:"plus").font(.title2.weight(.light))
+                    .foregroundStyle(.white).shadow(color:.black,radius:2)
+                    .accessibilityHidden(true)
+            }.frame(width:g.size.width,height:g.size.height)
+        }.ignoresSafeArea()
+    }
+
+    private var readout: some View {
+        HStack(spacing:9) {
+            Image(systemName:"viewfinder").foregroundStyle(sea)
+            Text(engine.range).font(.subheadline.monospacedDigit().weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.76)
+        }.padding(.horizontal,16).frame(minHeight:46)
+    }
+    private var connection: some View {
+        Button {
+            engine.transmit(!engine.streaming)
+        } label: {
+            Label(engine.streaming ? "停止传输" : "开启 USB",
+                  systemImage:engine.streaming ? "stop.fill" : "cable.connector")
+                .font(.headline).frame(minWidth:124,minHeight:36)
+        }.disabled(!engine.ready && !engine.streaming)
+            .tint(engine.streaming ? .orange : sea)
+    }
+    private var choice: some View {
+        Menu {
+            Picker("定位方式",selection:$free) {
+                Label("定位纸",systemImage:"qrcode.viewfinder").tag(false)
+                Label("免纸框选",systemImage:"viewfinder").tag(true)
+            }
+            if !free { Toggle("静止处三帧降噪",isOn:$steady) }
+        } label: {
+            Label(free ? "免纸框选" : "定位纸",systemImage:free ? "viewfinder" : "qrcode.viewfinder")
+                .font(.subheadline.bold()).frame(minWidth:91,minHeight:32)
+        }.disabled(engine.streaming)
+            .accessibilityHint("传输停止时可以更换定位方式")
+    }
+    private var turn: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration:0.18)) { flip.toggle() }
+        } label: {
+            Image(systemName:"arrow.triangle.2.circlepath").frame(minWidth:28,minHeight:32)
+        }.accessibilityLabel("翻转手机预览").accessibilityHint("不影响传到电脑的数据")
+    }
+    @ViewBuilder private var toolbar: some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            GlassEffectContainer(spacing:8) {
+                HStack(spacing:12) {
+                    readout.glassEffect(.regular,in:.capsule)
+                    Spacer(minLength:4)
+                    choice.buttonStyle(.glass)
+                    turn.buttonStyle(.glass).buttonBorderShape(.circle)
+                }
+            }
+        } else {
+            HStack(spacing:12) {
+                readout.background(Color.black.opacity(0.88),in:Capsule())
+                Spacer(minLength:4)
+                choice.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                turn.buttonStyle(.bordered).buttonBorderShape(.circle)
+            }
+        }
+    }
+    private var hints: some View {
+        VStack(alignment:.leading,spacing:5) {
+            HStack(spacing:7) {
+                Image(systemName:engine.streaming ? "cable.connector" : "iphone")
+                    .foregroundStyle(engine.streaming ? sea : Color.white)
+                Text(engine.link).font(.subheadline.bold().monospacedDigit())
+                    .lineLimit(2).minimumScaleFactor(0.8)
+            }
+            Text(engine.status).font(.footnote).lineLimit(3).minimumScaleFactor(0.80)
+        }.padding(.vertical,11).padding(.horizontal,16)
+            .background(Color.black.opacity(reduceTransparency ? 0.96:0.62),
+                        in:RoundedRectangle(cornerRadius:22,style:.continuous))
+    }
+    var body: some View {
+        ZStack {
+            optics
+            VStack(spacing:8) {
+                toolbar
+                Spacer(minLength:12)
+                HStack(alignment:.center,spacing:12) {
+                    hints
                     Spacer(minLength:0)
-                    Text(engine.link).font(.footnote.monospacedDigit()).foregroundStyle(mint).lineLimit(2)
-                    Button {
-                        engine.transmit(!engine.streaming)
-                    } label: {
-                        Text(engine.streaming ? "停止 USB 传输" : "开启 USB 传输")
-                            .font(.headline).frame(maxWidth:.infinity,minHeight:48)
-                            .foregroundStyle(.black).background(engine.streaming ? Color.orange : mint,in:RoundedRectangle(cornerRadius:14))
-                    }.disabled(!engine.ready && !engine.streaming).opacity(engine.ready || engine.streaming ? 1:0.5)
-                }.padding(.vertical,4).padding(.trailing,6)
-            }.frame(height:g.size.height)
-        }.padding(14)
-        .background(Color(red:0.041,green:0.067,blue:0.094).ignoresSafeArea())
-        .preferredColorScheme(.dark).tint(mint)
+                    if #available(iOS 26.0, *), !reduceTransparency {
+                        connection.buttonStyle(.glassProminent).controlSize(.large)
+                    } else {
+                        connection.buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
+                    }
+                }
+            }.padding(.horizontal,16).padding(.vertical,15)
+        }
+        .preferredColorScheme(.dark)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true; engine.run(front:free,steady:steady) }
         .onChange(of:free) { _,_ in engine.run(front:free,steady:steady) }
         .onChange(of:steady) { _,_ in engine.run(front:free,steady:steady) }
