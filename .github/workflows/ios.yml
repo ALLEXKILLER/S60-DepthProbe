@@ -38,7 +38,7 @@ jobs:
       - name: Keep the unsigned IPA for 14 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: DepthProbe-Hand-34-unsigned
+          name: DepthProbe-Hand-35-unsigned
           path: |
             build/DepthProbe-unsigned.ipa
             build/SHA256SUMS.txt

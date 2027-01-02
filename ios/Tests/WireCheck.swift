@@ -3,6 +3,14 @@ import Foundation
 @main
 enum WireCheck {
     static func main() throws {
+        let peer = Peer("192.168.10.7:49582","00123456")
+        precondition(peer?.hello == Data("DPWIFI1\n00123456".utf8) && peer?.port == 49582)
+        precondition(Peer("172.31.4.5:12","12345678") != nil)
+        precondition(Peer("172.32.1.1:65000","01234567") == nil)
+        precondition(Peer("10.0.0.1:65536","12345678") == nil)
+        precondition(Peer("10.0.0.1:77","0000000a") == nil)
+        precondition(Peer("127.0.0.1:1","00000000") == nil)
+        print("IPv4 peer validation, port, 16-byte handshake OK")
         let w = 160, h = 120, stride = w + 8
         var depth = [Float](repeating: 0.30, count: stride*h)
         let color = [UInt32](repeating: 0xfff04010, count: stride*h)

@@ -39,14 +39,14 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     }
     private let color = AVCaptureVideoDataOutput()
     private var sync: AVCaptureDataOutputSynchronizer?
-    func transmit(_ enable: Bool) {
+    func transmit(_ enable: Bool, peer: Peer? = nil) {
         queue.async {
             if enable && self.active {
                 if self.frontAR {
                     self.origin = AreaOrigin(center:.zero,fromWorld:simd_float3x3(diagonal:SIMD3<Float>(1,-1,-1)),
                                              lock:UInt32.random(in:1...UInt32.max))
                 }
-                self.cable.start()
+                self.cable.start(peer)
             } else {
                 self.origin = nil
                 self.cable.stop()

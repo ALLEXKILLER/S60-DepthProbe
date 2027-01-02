@@ -23,7 +23,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>前置原深感采集物体的颜色与深度。免纸定位会用后置相机辅助跟踪。仅在开启 USB 后发送给本机电脑。</string>
+	<string>前置原深感采集物体的颜色与深度。免纸定位会用后置相机辅助跟踪。仅在手动开启传输后发送至电脑。</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>通过无线局域网连接你选择的电脑，实时发送前置深度、彩色画面和相机参数以生成模型。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

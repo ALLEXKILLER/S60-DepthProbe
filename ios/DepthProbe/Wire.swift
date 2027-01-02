@@ -1,6 +1,24 @@
 import Foundation
 
 // Identical code is exercised on macOS during CI. The supported Apple CPUs are little-endian.
+struct Peer {
+    let ip: String
+    let port: UInt16
+    let hello: Data
+    init?(_ address: String, _ pin: String) {
+        let parts = address.split(separator:":",omittingEmptySubsequences:false)
+        guard parts.count == 2, let port = UInt16(parts[1]), port > 0,
+              pin.utf8.count == 8, pin.utf8.allSatisfy({ (48...57).contains($0) }) else {return nil}
+        let raw = parts[0].split(separator:".",omittingEmptySubsequences:false)
+        let a = raw.compactMap { UInt8($0) }
+        guard raw.count == 4, a.count == 4,
+              a[0] == 10 || (a[0] == 192 && a[1] == 168) || (a[0] == 172 && (16...31).contains(a[1])) else {return nil}
+        self.ip = a.map { String($0) }.joined(separator:".")
+        self.port = port
+        hello = Data(("DPWIFI1\n" + pin).utf8)
+    }
+}
+
 enum Wire {
     static let get = Data("S60GET2\n".utf8)
     static func packet(width: Int, height: Int, seq: UInt32, seconds: Double, flags: UInt32,
