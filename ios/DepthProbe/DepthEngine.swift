@@ -42,7 +42,23 @@ struct Measurement: Encodable {
     let frames: [Reading]
 }
 
-final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDelegate {
+final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDelegate, AVCaptureDataOutputSynchronizerDelegate {
+    @Published private(set) var streaming = false
+    @Published private(set) var link = "传输已关闭"
+    private lazy var cable = Cable(queue: queue) { [weak self] message, active in
+        DispatchQueue.main.async {
+            self?.streaming = active
+            self?.link = message
+        }
+    }
+    private let color = AVCaptureVideoDataOutput()
+    private var sync: AVCaptureDataOutputSynchronizer?
+    func transmit(_ enable: Bool) {
+        queue.async {
+            if enable && self.active { self.cable.start() }
+            else { self.cable.stop() }
+        }
+    }
     @Published private(set) var status = "正在检查相机权限"
     @Published private(set) var preview: UIImage?
     @Published private(set) var range = "等待深度"
@@ -83,6 +99,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
     func stop() {
         queue.async {
             self.active = false
+            self.cable.stop()
             if self.session.isRunning { self.session.stopRunning() }
             self.batch = nil
             self.samples.removeAll()
@@ -115,6 +132,9 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
                     video.supportedDepthDataFormats.compactMap { depth -> (AVCaptureDevice.Format, AVCaptureDevice.Format)? in
                         let type = CMFormatDescriptionGetMediaSubType(depth.formatDescription)
                         guard type == kCVPixelFormatType_DepthFloat16 || type == kCVPixelFormatType_DepthFloat32 else { return nil }
+                        let dz = CMVideoFormatDescriptionGetDimensions(depth.formatDescription)
+                        let rgb = CMVideoFormatDescriptionGetDimensions(video.formatDescription)
+                        guard dz.width <= 1280, dz.height <= 1280, rgb.width * dz.height == rgb.height * dz.width else { return nil }
                         return (video, depth)
                     }
                 }
@@ -150,7 +170,6 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
                 session.addOutput(stream)
                 stream.isFilteringEnabled = false
                 stream.alwaysDiscardsLateDepthData = true
-                stream.setDelegate(self, callbackQueue: queue)
                 guard let connection = stream.connection(with: .depthData) else {
                     session.removeOutput(stream)
                     session.removeInput(input)
@@ -161,6 +180,20 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
                 if connection.isVideoMirroringSupported {
                     connection.automaticallyAdjustsVideoMirroring = false
                     connection.isVideoMirrored = false
+                }
+                if session.canAddOutput(color) {
+                    color.alwaysDiscardsLateVideoFrames = true
+                    color.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+                    session.addOutput(color)
+                    if let link = color.connection(with: .video), link.isVideoMirroringSupported {
+                        link.automaticallyAdjustsVideoMirroring = false
+                        link.isVideoMirrored = false
+                    }
+                    let coordinator = AVCaptureDataOutputSynchronizer(dataOutputs: [stream, color])
+                    coordinator.setDelegate(self, queue: queue)
+                    sync = coordinator
+                } else {
+                    stream.setDelegate(self, callbackQueue: queue)
                 }
                 configured = true
             } catch {
@@ -208,12 +241,27 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
 
     func depthDataOutput(_ output: AVCaptureDepthDataOutput, didOutput data: AVDepthData,
                          timestamp: CMTime, connection: AVCaptureConnection) {
+        process(data, timestamp: timestamp, video: nil)
+    }
+
+    func dataOutputSynchronizer(_ synchronizer: AVCaptureDataOutputSynchronizer,
+                                didOutput collection: AVCaptureSynchronizedDataCollection) {
+        guard let depth = collection.synchronizedData(for: stream) as? AVCaptureSynchronizedDepthData,
+              !depth.depthDataWasDropped else { return }
+        var video: CVPixelBuffer?
+        if let sample = collection.synchronizedData(for: color) as? AVCaptureSynchronizedSampleBufferData,
+           !sample.sampleBufferWasDropped { video = CMSampleBufferGetImageBuffer(sample.sampleBuffer) }
+        process(depth.depthData, timestamp: depth.timestamp, video: video)
+    }
+
+    private func process(_ data: AVDepthData, timestamp: CMTime, video: CVPixelBuffer?) {
         guard active else { return }
         let now = ProcessInfo.processInfo.systemUptime
         lastArrival = now
         let render = now - lastPreview >= 0.12
         let take = batch != nil && now >= nextSample
-        guard render || take else { return }
+        let send = cable.wants(now)
+        guard render || take || send else { return }
         let converted = data.converting(toDepthDataType: kCVPixelFormatType_DepthFloat32)
         let buf = converted.depthDataMap
         guard CVPixelBufferLockBaseAddress(buf, .readOnly) == kCVReturnSuccess else { return }
@@ -223,6 +271,11 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
         let height = CVPixelBufferGetHeight(buf)
         let stride = CVPixelBufferGetBytesPerRow(buf)
         let calibration = converted.cameraCalibrationData ?? data.cameraCalibrationData
+        if send, let cal = calibration {
+            let flags: UInt32 = (data.isDepthDataFiltered ? 2 : 0) | (data.depthDataAccuracy == .absolute ? 0 : 4)
+            cable.send(seconds: timestamp.seconds.isFinite ? timestamp.seconds : now, now: now, width: width,
+                       height: height, depth: base, pitch: stride, video: video, cal: Calibration(cal), flags: flags)
+        }
         if render {
             lastPreview = now
             let step = max(1, width / 220)
@@ -263,7 +316,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDepthDataOutputDel
                 self.range = message
                 if !self.recording {
                     if !canCapture { self.status = calibration == nil ? "未收到内参，暂不能保存。" : "调整距离，将测试块对准中心。" }
-                    else if !self.ready { self.status = "对准测试块中心，保持底板正对相机。" }
+                    else if !self.ready { self.status = "原深感已就绪" }
                 }
                 self.ready = canCapture
             }

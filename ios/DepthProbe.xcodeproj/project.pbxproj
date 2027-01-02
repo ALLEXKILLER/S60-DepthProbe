@@ -49,14 +49,14 @@
    };
    600000000000000000000005 = {
      isa = PBXGroup;
-     children = (600000000000000000000010, 600000000000000000000011, 600000000000000000000012,);
+     children = (600000000000000000000010, 600000000000000000000011, 600000000000000000000015, 600000000000000000000016, 600000000000000000000012,);
      path = DepthProbe;
      sourceTree = "<group>";
    };
    600000000000000000000006 = {
      isa = PBXSourcesBuildPhase;
      buildActionMask = 2147483647;
-     files = (600000000000000000000013, 600000000000000000000014,);
+     files = (600000000000000000000013, 600000000000000000000014, 600000000000000000000017, 600000000000000000000018,);
      runOnlyForDeploymentPostprocessing = 0;
    };
    600000000000000000000007 = {
@@ -77,6 +77,10 @@
    600000000000000000000012 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
    600000000000000000000013 = {isa = PBXBuildFile; fileRef = 600000000000000000000010; };
    600000000000000000000014 = {isa = PBXBuildFile; fileRef = 600000000000000000000011; };
+   600000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Wire.swift; sourceTree = "<group>"; };
+   600000000000000000000016 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cable.swift; sourceTree = "<group>"; };
+   600000000000000000000017 = {isa = PBXBuildFile; fileRef = 600000000000000000000015; };
+   600000000000000000000018 = {isa = PBXBuildFile; fileRef = 600000000000000000000016; };
    600000000000000000000020 = {
      isa = XCConfigurationList;
      buildConfigurations = (600000000000000000000022, 600000000000000000000023,);
@@ -121,11 +125,11 @@
      isa = XCBuildConfiguration;
      buildSettings = {
        CODE_SIGN_STYLE = Automatic;
-       CURRENT_PROJECT_VERSION = 1;
+       CURRENT_PROJECT_VERSION = 2;
        GENERATE_INFOPLIST_FILE = NO;
        INFOPLIST_FILE = DepthProbe/Info.plist;
        LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
-       MARKETING_VERSION = 0.1;
+       MARKETING_VERSION = 2.0;
        PRODUCT_BUNDLE_IDENTIFIER = lab.s60.DepthProbe17;
        PRODUCT_NAME = "$(TARGET_NAME)";
        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -139,11 +143,11 @@
      isa = XCBuildConfiguration;
      buildSettings = {
        CODE_SIGN_STYLE = Automatic;
-       CURRENT_PROJECT_VERSION = 1;
+       CURRENT_PROJECT_VERSION = 2;
        GENERATE_INFOPLIST_FILE = NO;
        INFOPLIST_FILE = DepthProbe/Info.plist;
        LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
-       MARKETING_VERSION = 0.1;
+       MARKETING_VERSION = 2.0;
        PRODUCT_BUNDLE_IDENTIFIER = lab.s60.DepthProbe17;
        PRODUCT_NAME = "$(TARGET_NAME)";
        SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

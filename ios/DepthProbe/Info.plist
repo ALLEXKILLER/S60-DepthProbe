@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
-<key>CFBundleDisplayName</key><string>S60 试扫</string>
+<key>CFBundleDisplayName</key><string>DepthProbe</string>
 <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
 <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
@@ -12,7 +12,7 @@
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>LSRequiresIPhoneOS</key><true/>
-<key>NSCameraUsageDescription</key><string>通过前置原深感相机比较直扫与加装反射镜时的深度，只在本机保存深度和标定参数。</string>
+<key>NSCameraUsageDescription</key><string>采集前置原深感深度和彩色画面，用于静态测量或手动开启的有线电脑三维重建。</string>
 <key>UIFileSharingEnabled</key><true/>
 <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 <key>UIApplicationSceneManifest</key>

@@ -10,103 +10,110 @@ struct DepthProbeApp: App {
 struct CaptureView: View {
     @StateObject private var device = DepthEngine()
     @Environment(\.scenePhase) private var phase
+    @State private var live = true
     @State private var group = "A"
-    @State private var flip = false
+    @State private var rotation = 0
     @State private var help = false
-    private let tint = Color(red: 0.43, green: 0.89, blue: 0.81)
+    private let tint = Color(red: 0.36, green: 0.90, blue: 0.75)
 
     var body: some View {
-        GeometryReader { box in
-            VStack(spacing: 10) {
-                // Leave the case's upper 46 mm free of essential controls.
-                Spacer(minLength: box.size.height * 0.30)
-                HStack {
-                    Text("S60  /  原深感试扫").font(.headline)
-                    Spacer()
-                    Button("说明") { help = true }.disabled(device.recording)
-                }
-                Picker("采集组", selection: $group) {
-                    Text("A 直扫").tag("A")
-                    Text("B 装镜").tag("B")
-                    Text("C 重装").tag("C")
-                }
-                .pickerStyle(.segmented)
-                .disabled(device.recording)
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16).fill(Color.black)
-                    if let image = device.preview {
-                        Image(uiImage: image)
-                            .resizable()
-                            .interpolation(.none)
-                            .scaledToFit()
-                            .rotationEffect(.degrees(flip ? 180 : 0))
-                    } else {
-                        Text("TrueDepth").font(.title3.monospaced()).foregroundStyle(.secondary)
-                    }
-                    Circle().stroke(.white, lineWidth: 1.4).frame(width: 24, height: 24)
-                    Circle().fill(.white).frame(width: 3, height: 3)
-                }
-                .frame(height: max(130, box.size.height * 0.245))
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                HStack {
-                    Text(device.range).font(.system(.subheadline, design: .monospaced))
-                    Spacer()
-                    Button("旋转预览") { flip.toggle() }.font(.footnote)
-                }
-                Text(device.status)
-                    .font(.footnote)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                HStack(spacing: 12) {
-                    Button {
-                        device.capture(group)
-                    } label: {
-                        Text(device.recording ? "采集中…" : "采集 " + group + " 组")
-                            .font(.headline)
-                            .foregroundStyle(.black)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(tint, in: RoundedRectangle(cornerRadius: 13))
-                    }
-                    .disabled(!device.ready || device.recording)
-                    .opacity(device.ready && !device.recording ? 1 : 0.5)
-                    if let url = device.exports[group] {
-                        ShareLink(item: url) {
-                            Label("导出", systemImage: "square.and.arrow.up")
-                                .padding(.horizontal, 12)
-                                .frame(minHeight: 52)
-                        }
-                        .disabled(device.recording)
-                    }
-                }
-                Text("原始深度坐标　·　不保存彩色照片或音频")
-                    .font(.caption2).foregroundStyle(.secondary)
+        VStack(spacing: 14) {
+            HStack {
+                Image(systemName: "viewfinder").foregroundStyle(tint)
+                Text("DepthProbe").font(.title2.bold())
+                Text("V2").font(.caption.monospaced().bold()).foregroundStyle(tint)
+                Spacer()
+                Button("说明") { help = true }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-            .frame(width: box.size.width, height: box.size.height, alignment: .bottom)
+            Picker("采集方式", selection: $live) {
+                Text("USB 直扫").tag(true)
+                Text("静态测量").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .disabled(device.streaming || device.recording)
+            GeometryReader { box in
+                ZStack {
+                    RoundedRectangle(cornerRadius: 19).fill(Color.black)
+                    if let image = device.preview {
+                        let sideways = rotation % 2 == 1
+                        Image(uiImage: image).resizable().interpolation(.none).scaledToFit()
+                            .frame(width: sideways ? box.size.height : box.size.width,
+                                   height: sideways ? box.size.width : box.size.height)
+                            .rotationEffect(.degrees(Double(rotation * 90)))
+                    } else {
+                        Text(device.status).font(.callout).foregroundStyle(.secondary).padding()
+                    }
+                    Circle().stroke(.white, lineWidth: 1.25).frame(width: 32, height: 32)
+                    Circle().fill(.white).frame(width: 4, height: 4)
+                }
+                .frame(width: box.size.width, height: box.size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 19))
+            }
+            HStack {
+                Text(device.range).font(.system(.subheadline, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer()
+                Button { rotation = (rotation+1)%4 } label: {
+                    Label("旋转",systemImage: "rotate.right").font(.subheadline)
+                }
+            }
+            if live {
+                HStack(spacing: 9) {
+                    Circle().fill(device.streaming ? tint : Color.gray).frame(width: 8, height: 8)
+                    Text(device.link).font(.callout.monospacedDigit()).lineLimit(2).minimumScaleFactor(0.78)
+                    Spacer()
+                }
+                .frame(minHeight: 38)
+                Text(device.ready ? "前置相机朝向物体。用数据线连接电脑，打开 Depth Studio。传输包含彩色画面和深度。" : device.status)
+                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(minHeight: 42)
+                Button { device.transmit(!device.streaming) } label: {
+                    Label(device.streaming ? "停止传输" : "开启 USB 传输",
+                          systemImage: device.streaming ? "stop.fill" : "cable.connector")
+                      .font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 54)
+                      .background(device.streaming ? Color.orange : tint, in: RoundedRectangle(cornerRadius: 15))
+                }.disabled(!device.streaming && device.preview == nil)
+            } else {
+                Picker("组别",selection:$group) {
+                    Text("A 组").tag("A")
+                    Text("B 组").tag("B")
+                    Text("C 组").tag("C")
+                }.pickerStyle(.segmented).disabled(device.recording)
+                Text(device.status).font(.footnote).frame(maxWidth: .infinity,minHeight: 35,alignment:.leading)
+                HStack {
+                    Button { device.capture(group) } label: {
+                        Text(device.recording ? "采集中…" : "采集 " + group + " 组")
+                            .font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity,minHeight:52)
+                            .background(tint,in:RoundedRectangle(cornerRadius:14))
+                    }.disabled(!device.ready || device.recording)
+                    if let url = device.exports[group] {
+                        ShareLink(item:url) { Label("导出",systemImage:"square.and.arrow.up").padding(8) }
+                           .disabled(device.recording)
+                    }
+                }
+            }
+            Text(live ? "仅限本机回环端口 45678 · 切到后台即停止" : "每组 7 帧 · 仅在手机上保存深度 JSON")
+              .font(.caption2).foregroundStyle(.secondary)
         }
-        .background(Color(red: 0.045, green: 0.134, blue: 0.184).ignoresSafeArea())
-        .preferredColorScheme(.dark)
-        .tint(tint)
+        .padding(.horizontal,20).padding(.vertical,12)
+        .background(Color(red:0.039,green:0.089,blue:0.121).ignoresSafeArea())
+        .preferredColorScheme(.dark).tint(tint)
         .onAppear { device.run() }
         .onChange(of: phase) { _, value in
             if value == .active { device.run() }
             if value == .background { device.stop() }
         }
-        .sheet(isPresented: $help) {
+        .onChange(of: device.streaming) { _, active in UIApplication.shared.isIdleTimerDisabled = active }
+        .sheet(isPresented:$help) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("静态深度测试").font(.title2.bold())
-                    Text("将 Q12 平放在哑光平板上，白圈对准其中心。先在约 30 cm 试拍。暖色较近，黑色表示无值或超出 80–850 mm。")
-                    Text("A 直接用前置对准目标。B 安装反射镜，从手机顶边观察。C 拆下再装好。三组都要维持相同构图和光程。")
-                    Text("每次点击后预留约 1.2 秒，再采 7 帧。保持静止直至显示保存成功。画面按传感器坐标显示，旋转预览不改变数据。")
-                    Text("每组最新文件可用「导出」发送到电脑。历史记录保存在「文件」App 的本机应用目录，可自行移除。Windows 试扫台读取 JSON。")
-                    Button("回到试扫") { help = false }.buttonStyle(.borderedProminent)
+                VStack(alignment:.leading,spacing:16) {
+                    Text("前置直扫").font(.title.bold())
+                    Text("用可传数据的线连接已信任的 Windows 电脑。先打开电脑端，选择 USB，再点手机的开启传输。保持 App 在前台。")
+                    Text("目标保持静止，前置相机朝向目标，从约 30 cm 开始。先在电脑上确认点云，再开始重建。缓慢改变角度，用重叠区域跟踪。")
+                    Text("手机只显示深度预览。旋转预览不改变传输和保存的坐标。黑色代表无深度或超出预览范围。仅向你信任的电脑开启传输。")
+                    Text("静态测量保留原有 TDProbe/1 格式。点采集后约 1.2 秒开始记录，请保持静止。可通过「文件」找回以前的测量。")
+                    Button("完成") { help = false }.buttonStyle(.borderedProminent)
                 }.padding(22)
-            }
-            .presentationDetents([.medium, .large])
+            }.presentationDetents([.medium,.large])
         }
     }
 }

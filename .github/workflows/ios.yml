@@ -28,6 +28,10 @@ jobs:
           xcodebuild -list -project ios/DepthProbe.xcodeproj
       - name: Compile for a physical device and verify the package
         run: bash ios/build-unsigned.sh
+      - name: Exercise the Swift encoder with synthetic RGB-D data
+        run: |
+          xcrun swiftc -O ios/DepthProbe/Wire.swift ios/Tests/WireCheck.swift -o "$RUNNER_TEMP/wirecheck"
+          "$RUNNER_TEMP/wirecheck" build/WireCheck.bin
       - name: Keep the unsigned IPA for 14 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -35,6 +39,7 @@ jobs:
           path: |
             build/DepthProbe-unsigned.ipa
             build/SHA256SUMS.txt
+            build/WireCheck.bin
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
