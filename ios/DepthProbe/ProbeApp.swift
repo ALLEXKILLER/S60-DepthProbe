@@ -15,6 +15,7 @@ private struct HandView: View {
     @State private var confirming = false
     @State private var wireless = true
     @State private var pairing = false
+    @State private var manual = false
     @State private var address = ""
     @State private var pin = ""
     @State private var turnIndex = 0
@@ -55,11 +56,11 @@ private struct HandView: View {
     private var connection: some View {
         Button {
             if engine.streaming { engine.transmit(false) }
-            else if wireless { pairing = true }
+            else if wireless { manual = false; pairing = true }
             else { engine.transmit(true) }
         } label: {
-            Label(engine.streaming ? "停止传输" : (wireless ? "连接电脑" : "开启 USB"),
-                  systemImage:engine.streaming ? "stop.fill" : (wireless ? "wifi" : "cable.connector"))
+            Label(engine.streaming ? "停止传输" : (wireless ? "扫码连接" : "开启 USB"),
+                  systemImage:engine.streaming ? "stop.fill" : (wireless ? "qrcode.viewfinder" : "cable.connector"))
                 .font(.headline).frame(minWidth:124,minHeight:36)
         }.disabled(!engine.ready && !engine.streaming)
             .tint(engine.streaming ? .orange : sea)
@@ -148,12 +149,53 @@ private struct HandView: View {
                     .lineLimit(2).minimumScaleFactor(0.8)
             }
             if !free && engine.ready {
-                Text(engine.streaming ? "开始采集请看副屏或电脑" : (wireless ? "在电脑点「无线主机」，再连接" : "前置朝向物体，再开启 USB")).font(.footnote)
+                Text(engine.streaming ? "开始采集请看副屏或电脑" : (wireless ? "电脑点「无线主机」，扫码后发送彩色和深度" : "前置朝向物体，再开启 USB")).font(.footnote)
             }
         }.padding(.vertical,11).padding(.horizontal,16)
             .background(Color.black.opacity(reduceTransparency ? 0.96:0.62),
                         in:RoundedRectangle(cornerRadius:22,style:.continuous))
     }
+    private func join(_ peer: Peer) {
+        pairing = false
+        pin = ""
+        engine.transmit(true,peer:peer)
+    }
+
+    private var scanPanel: some View {
+        ScrollView {
+            VStack(spacing:16) {
+                Text("用前置镜头扫「无线主机」").font(.title3.bold())
+                Text("将屏幕顶部朝向电脑上的主机二维码").font(.subheadline).foregroundStyle(.secondary)
+                ZStack {
+                    Color.black
+                    if let image = engine.preview {
+                        Image(uiImage:image).resizable().scaledToFit()
+                            .rotationEffect(.degrees(image.size.width > image.size.height ? -90 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    RoundedRectangle(cornerRadius:24).stroke(sea,lineWidth:2).padding(10)
+                }.aspectRatio(1,contentMode:.fit).frame(maxWidth:330)
+                    .clipShape(RoundedRectangle(cornerRadius:32))
+                if !engine.scanText.isEmpty && Peer(qr:engine.scanText) == nil {
+                    Label(engine.scanText.hasPrefix("PH1/D/") ? "这是副屏码，请扫无线主机码" : "请使用电脑上的无线主机码",
+                          systemImage:"exclamationmark.circle").foregroundStyle(.orange).font(.subheadline)
+                } else {
+                    Label("识别后自动连接",systemImage:"viewfinder").foregroundStyle(sea).font(.subheadline.bold())
+                }
+                Text("仅扫描自己电脑的二维码。连接后向电脑发送彩色画面与深度。请使用可信 Wi-Fi，局域网传输未加密。")
+                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth:330)
+                Button("手动输入地址和主机码") { manual = true }
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+            }.multilineTextAlignment(.center).padding(20).frame(maxWidth:.infinity)
+        }
+        .onAppear { engine.scanCodes(true) }
+        .onDisappear { engine.scanCodes(false) }
+        .onChange(of:engine.scanText) { _, value in
+            guard pairing, !manual, phase == .active, let peer = Peer(qr:value) else { return }
+            join(peer)
+        }
+    }
+
     var body: some View {
         ZStack {
             if locked && engine.streaming {
@@ -200,21 +242,24 @@ private struct HandView: View {
         .preferredColorScheme(.dark)
         .sheet(isPresented:$pairing) {
             NavigationStack {
-                Form {
-                    Section("电脑上的「无线主机」") {
-                        TextField("电脑地址和端口",text:$address,prompt:Text("192.168.1.8:50120"))
-                            .keyboardType(.numbersAndPunctuation).autocorrectionDisabled()
-                        SecureField("8 位主机码",text:$pin).keyboardType(.numberPad)
-                    }
-                    Section {
-                        Button("连接并发送画面与深度") {
-                            guard let peer = Peer(address,pin) else { return }
-                            pairing = false
-                            engine.transmit(true,peer:peer)
-                        }.disabled(Peer(address,pin) == nil)
-                    } footer: {
-                        Text("请核对电脑显示的地址、端口和主机码。与安卓副屏的配对码分开。仅限可信 Wi-Fi，传输未加密。首次使用请允许本地网络访问。")
-                    }
+                Group {
+                    if manual {
+                        Form {
+                            Section("电脑上的「无线主机」") {
+                                TextField("电脑地址和端口",text:$address,prompt:Text("192.168.1.8:50120"))
+                                    .keyboardType(.numbersAndPunctuation).autocorrectionDisabled()
+                                SecureField("8 位主机码",text:$pin).keyboardType(.numberPad)
+                            }
+                            Section {
+                                Button("连接并发送画面与深度") {
+                                    if let peer = Peer(address,pin) { join(peer) }
+                                }.disabled(Peer(address,pin) == nil)
+                                Button("返回扫码") { manual = false }
+                            } footer: {
+                                Text("主机码与安卓副屏码分开。仅在可信 Wi-Fi 下使用，传输未加密。首次请允许本地网络访问。")
+                            }
+                        }
+                    } else { scanPanel }
                 }
                 .navigationTitle("无线主机").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -223,7 +268,7 @@ private struct HandView: View {
                         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),to:nil,from:nil,for:nil)
                     } }
                 }
-            }.presentationDetents([.medium,.large])
+            }.presentationDetents([.large])
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true; engine.run(front:free,steady:steady) }
         .onChange(of:engine.streaming) { _, active in if !active { locked = false } }

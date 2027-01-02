@@ -5,6 +5,12 @@ struct Peer {
     let ip: String
     let port: UInt16
     let hello: Data
+    init?(qr: String) {
+        let fields = qr.split(separator:"/", omittingEmptySubsequences:false)
+        guard fields.count == 4, fields[0] == "PH1", fields[1] == "H",
+              fields[2].utf8.allSatisfy({ (48...57).contains($0) || $0 == 46 || $0 == 58 }) else { return nil }
+        self.init(String(fields[2]), String(fields[3]))
+    }
     init?(_ address: String, _ pin: String) {
         let parts = address.split(separator:":",omittingEmptySubsequences:false)
         guard parts.count == 2, let port = UInt16(parts[1]), port > 0,

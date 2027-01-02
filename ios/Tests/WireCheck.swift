@@ -11,6 +11,15 @@ enum WireCheck {
         precondition(Peer("10.0.0.1:77","0000000a") == nil)
         precondition(Peer("127.0.0.1:1","00000000") == nil)
         print("IPv4 peer validation, port, 16-byte handshake OK")
+        let scan = Peer(qr:"PH1/H/192.168.10.7:49582/00123456")
+        precondition(scan?.ip == peer?.ip && scan?.port == peer?.port && scan?.hello == peer?.hello)
+        for invalid in ["PH1/D/192.168.10.7:49582/00123456","PH1/H/10.0.0.2:0/12345678",
+                        "PH1/H/127.0.0.1:45678/12345678","PH1/H/10.0.0.2:1000/1234",
+                        "PH1/H/8.8.8.8:443/12345678","PH1/H/10.0.0.2:99/12345678/extra",
+                        "https://example.org", "PH1/H/10.0.0.2:99/12345678\n"] {
+            precondition(Peer(qr:invalid) == nil)
+        }
+        print("Host QR, leading-zero code and incompatible payload rejection OK")
         let w = 160, h = 120, stride = w + 8
         var depth = [Float](repeating: 0.30, count: stride*h)
         let color = [UInt32](repeating: 0xfff04010, count: stride*h)

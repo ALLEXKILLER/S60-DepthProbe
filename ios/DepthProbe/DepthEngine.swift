@@ -5,6 +5,7 @@ import Combine
 import ARKit
 import simd
 import CoreImage
+import Vision
 
 // Depth and calibration stay in the sensor's unmirrored coordinate system.
 struct Calibration: Encodable {
@@ -71,6 +72,29 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     private var origin: AreaOrigin?
     private var lastPreview = -Double.infinity
     private var lastArrival = 0.0
+    @Published private(set) var scanText = ""
+    private var scanRequest: VNDetectBarcodesRequest?
+    private var nextScan = 0.0
+
+    func scanCodes(_ enabled: Bool) {
+        scanText = ""
+        queue.async {
+            self.scanRequest = enabled ? VNDetectBarcodesRequest() : nil
+            self.scanRequest?.symbologies = [.qr]
+            self.nextScan = 0
+        }
+    }
+
+    // Reuse the synchronized, unmirrored front video. Never start a competing capture session.
+    private func readCode(_ buffer: CVPixelBuffer, at now: Double) {
+        guard let request = scanRequest, now >= nextScan else { return }
+        nextScan = now + 0.22
+        let handler = VNImageRequestHandler(cvPixelBuffer:buffer,options:[:])
+        guard (try? handler.perform([request])) != nil, let codes = request.results else { return }
+        let values = codes.compactMap { $0.payloadStringValue }
+        guard let text = values.first(where: { $0.hasPrefix("PH1/H/") }) ?? values.first else { return }
+        DispatchQueue.main.async { self.scanText = text }
+    }
 
     func run(front: Bool, steady: Bool) {
         queue.async {
@@ -242,6 +266,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDataOutputSynchron
         let now = ProcessInfo.processInfo.systemUptime
         let time = depth.timestamp.seconds.isFinite ? depth.timestamp.seconds : now
         lastArrival = now
+        readCode(video, at:now)
         let data = depth.depthData.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32)
         guard let camera = data.cameraCalibrationData ?? depth.depthData.cameraCalibrationData else {
             report("未取得 TrueDepth 标定参数",ready:false)
@@ -355,6 +380,7 @@ extension DepthEngine: ARSessionDelegate {
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard active, frontAR, session === room else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        readCode(frame.capturedImage, at:now)
         let render = now - lastPreview >= 0.1
         let send = cable.wants(now)
         guard render || send else { return }
