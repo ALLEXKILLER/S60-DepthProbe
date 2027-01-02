@@ -11,7 +11,7 @@ private struct HandView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var free = false
     @State private var steady = true
-    @State private var flip = false
+    @State private var turnIndex = 0
     private let sea = Color(red:0.31, green:0.90, blue:0.75)
 
     private var optics: some View {
@@ -19,8 +19,13 @@ private struct HandView: View {
             ZStack {
                 Color(red:0.027, green:0.05, blue:0.072)
                 if let image = engine.preview {
+                    // Orient the preview only. Do not resample the calibrated USB buffers.
+                    let degrees = (image.size.width > image.size.height ? -90 : 0) + 90 * turnIndex
+                    let swap = degrees % 180 != 0
                     Image(uiImage:image).resizable().scaledToFit()
-                        .rotationEffect(.degrees(flip ? 180:0))
+                        .frame(width:swap ? g.size.height:g.size.width,
+                               height:swap ? g.size.width:g.size.height)
+                        .rotationEffect(.degrees(Double(degrees)))
                         .accessibilityHidden(true)
                 } else {
                     ProgressView().controlSize(.large)
@@ -66,26 +71,24 @@ private struct HandView: View {
     }
     private var turn: some View {
         Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration:0.18)) { flip.toggle() }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration:0.18)) { turnIndex += 1 }
         } label: {
-            Image(systemName:"arrow.triangle.2.circlepath").frame(minWidth:28,minHeight:32)
-        }.accessibilityLabel("翻转手机预览").accessibilityHint("不影响传到电脑的数据")
+            Image(systemName:"rotate.right").frame(minWidth:28,minHeight:32)
+        }.accessibilityLabel("将预览旋转九十度").accessibilityHint("不影响传到电脑的数据")
     }
     @ViewBuilder private var toolbar: some View {
         if #available(iOS 26.0, *), !reduceTransparency {
             GlassEffectContainer(spacing:8) {
                 HStack(spacing:12) {
-                    readout.glassEffect(.regular,in:.capsule)
-                    Spacer(minLength:4)
                     choice.buttonStyle(.glass)
+                    Spacer(minLength:8)
                     turn.buttonStyle(.glass).buttonBorderShape(.circle)
                 }
             }
         } else {
             HStack(spacing:12) {
-                readout.background(Color.black.opacity(0.88),in:Capsule())
-                Spacer(minLength:4)
                 choice.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                Spacer(minLength:8)
                 turn.buttonStyle(.bordered).buttonBorderShape(.circle)
             }
         }
@@ -98,7 +101,7 @@ private struct HandView: View {
                 Text(engine.link).font(.subheadline.bold().monospacedDigit())
                     .lineLimit(2).minimumScaleFactor(0.8)
             }
-            Text(engine.status).font(.footnote).lineLimit(3).minimumScaleFactor(0.80)
+            Text(free ? engine.status : (engine.ready ? "前置朝向物体，保留两侧纸码。" : engine.status)).font(.footnote).lineLimit(3).minimumScaleFactor(0.80)
         }.padding(.vertical,11).padding(.horizontal,16)
             .background(Color.black.opacity(reduceTransparency ? 0.96:0.62),
                         in:RoundedRectangle(cornerRadius:22,style:.continuous))
@@ -106,19 +109,24 @@ private struct HandView: View {
     var body: some View {
         ZStack {
             optics
-            VStack(spacing:8) {
+            VStack(spacing:12) {
                 toolbar
-                Spacer(minLength:12)
-                HStack(alignment:.center,spacing:12) {
-                    hints
-                    Spacer(minLength:0)
+                Spacer(minLength:16)
+                HStack {
                     if #available(iOS 26.0, *), !reduceTransparency {
-                        connection.buttonStyle(.glassProminent).controlSize(.large)
+                        readout.glassEffect(.regular,in:.capsule)
                     } else {
-                        connection.buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
+                        readout.background(Color.black.opacity(0.88),in:Capsule())
                     }
+                    Spacer(minLength:0)
                 }
-            }.padding(.horizontal,16).padding(.vertical,15)
+                hints.frame(maxWidth:.infinity,alignment:.leading)
+                if #available(iOS 26.0, *), !reduceTransparency {
+                    connection.buttonStyle(.glassProminent).controlSize(.large)
+                } else {
+                    connection.buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
+                }
+            }.padding(.horizontal,22).padding(.vertical,16)
         }
         .preferredColorScheme(.dark)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true; engine.run(front:free,steady:steady) }
