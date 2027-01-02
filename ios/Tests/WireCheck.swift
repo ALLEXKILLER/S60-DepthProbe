@@ -41,6 +41,23 @@ enum WireCheck {
         let result = filter.update([0.299, 0.270, .nan, 0.301], columns: 2, at: 1.066)
         precondition(result[0] == 0.300 && result[1] == 0.270 && result[2].isNaN && result[3] == 0.301)
         precondition(filter.update(original, columns: 2, at: 1.8)[0] == original[0])
+        let plane = [Float](repeating: 0.3, count: 25)
+        var speck = plane
+        speck[12] = 0.22
+        var checks = StableDepth()
+        _ = checks.update(plane,columns:5,at:1)
+        _ = checks.update(plane,columns:5,at:1.03)
+        let old = checks
+        precondition(checks.update(speck,columns:5,at:1.06)[12] == 0)
+        precondition(checks.update(speck,columns:5,at:1.09)[12] == 0.22)
+        checks = old
+        speck[13] = 0.22
+        precondition(checks.update(speck,columns:5,at:1.06)[12] == 0.22)
+        precondition(DepthCheck(valid:169,total:169,mm:320).percent == 100)
+        precondition(DepthCheck(valid:33,total:169,mm:320).advice.contains("稀疏"))
+        precondition(DepthCheck(valid:0,total:169,mm:0).advice.contains("缺少"))
+        precondition(DepthCheck(valid:169,total:169,mm:190).advice.contains("后退"))
+        print("Isolated spike, persistent feature, moving edge and live guidance OK")
         print("USB v2, front AR v3, static median, depth jump, missing pixel and time gap OK")
     }
 }

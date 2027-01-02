@@ -11,6 +11,8 @@ private struct HandView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var free = false
     @State private var steady = true
+    @State private var locked = false
+    @State private var confirming = false
     @State private var turnIndex = 0
     private let sea = Color(red:0.31, green:0.90, blue:0.75)
 
@@ -62,7 +64,7 @@ private struct HandView: View {
                 Label("定位纸",systemImage:"qrcode.viewfinder").tag(false)
                 Label("免纸框选",systemImage:"viewfinder").tag(true)
             }
-            if !free { Toggle("静止处三帧降噪",isOn:$steady) }
+            if !free { Toggle("静止三帧降噪与孤立跳点剔除",isOn:$steady) }
         } label: {
             Label(free ? "免纸框选" : "定位纸",systemImage:free ? "viewfinder" : "qrcode.viewfinder")
                 .font(.subheadline.bold()).frame(minWidth:91,minHeight:32)
@@ -93,6 +95,44 @@ private struct HandView: View {
             }
         }
     }
+    private var signal: some View {
+        VStack(alignment:.leading, spacing:6) {
+            if !free, let check = engine.check {
+                HStack {
+                    Text("中心有效深度").font(.caption)
+                    Spacer()
+                    Text("\(check.percent)%").font(.subheadline.monospacedDigit().bold())
+                }
+                ProgressView(value:Double(check.percent),total:100)
+                    .tint(check.percent < 55 ? Color.orange : sea)
+                Text(check.advice).font(.subheadline.weight(.medium))
+            } else {
+                Text(engine.status).font(.subheadline)
+            }
+        }.padding(.horizontal,16).padding(.vertical,12)
+         .background(Color.black.opacity(reduceTransparency ? 0.98 : 0.68), in:RoundedRectangle(cornerRadius:20))
+    }
+
+    private var mounted: some View {
+        VStack(spacing:18) {
+            HStack {
+                Label("握柄模式",systemImage:"lock.fill").font(.headline)
+                Spacer()
+                Text("USB").foregroundStyle(sea).font(.subheadline.bold())
+            }
+            Spacer()
+            Text(engine.range).font(.title3.monospacedDigit().bold())
+            Text(engine.link).font(.subheadline).multilineTextAlignment(.center)
+            Text("在电脑或已授权副屏上控制采集").font(.footnote).foregroundStyle(.secondary)
+            Spacer()
+            Button("解锁主机") { confirming = true }
+                .buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+                .confirmationDialog("退出握柄模式？USB 会保持开启。",isPresented:$confirming,titleVisibility:.visible) {
+                    Button("显示取景和操作按钮") { locked = false }
+                    Button("取消",role:.cancel) {}
+                }
+        }.padding(.horizontal,24).padding(.vertical,20).background(Color.black.ignoresSafeArea())
+    }
     private var hints: some View {
         VStack(alignment:.leading,spacing:5) {
             HStack(spacing:7) {
@@ -101,15 +141,20 @@ private struct HandView: View {
                 Text(engine.link).font(.subheadline.bold().monospacedDigit())
                     .lineLimit(2).minimumScaleFactor(0.8)
             }
-            Text(free ? engine.status : (engine.ready ? "前置朝向物体，保留两侧纸码。" : engine.status)).font(.footnote).lineLimit(3).minimumScaleFactor(0.80)
+            if !free && engine.ready {
+                Text(engine.streaming ? "开始采集请看副屏或电脑" : "前置朝向物体，再开启 USB").font(.footnote)
+            }
         }.padding(.vertical,11).padding(.horizontal,16)
             .background(Color.black.opacity(reduceTransparency ? 0.96:0.62),
                         in:RoundedRectangle(cornerRadius:22,style:.continuous))
     }
     var body: some View {
         ZStack {
+            if locked && engine.streaming {
+                mounted
+            } else {
             optics
-            VStack(spacing:12) {
+            VStack(spacing:10) {
                 toolbar
                 Spacer(minLength:16)
                 HStack {
@@ -120,16 +165,26 @@ private struct HandView: View {
                     }
                     Spacer(minLength:0)
                 }
+                signal
                 hints.frame(maxWidth:.infinity,alignment:.leading)
+                HStack(spacing:10) {
+                if engine.streaming {
+                    Button { locked = true } label: {
+                        Label("握柄",systemImage:"lock").frame(minHeight:36)
+                    }.buttonStyle(.bordered).controlSize(.large).buttonBorderShape(.capsule)
+                }
                 if #available(iOS 26.0, *), !reduceTransparency {
                     connection.buttonStyle(.glassProminent).controlSize(.large)
                 } else {
                     connection.buttonStyle(.borderedProminent).controlSize(.large).buttonBorderShape(.capsule)
                 }
-            }.padding(.horizontal,22).padding(.vertical,16)
+                }
+            }.padding(.horizontal,20).padding(.vertical,12)
+            }
         }
         .preferredColorScheme(.dark)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true; engine.run(front:free,steady:steady) }
+        .onChange(of:engine.streaming) { _, active in if !active { locked = false } }
         .onChange(of:free) { _,_ in engine.run(front:free,steady:steady) }
         .onChange(of:steady) { _,_ in engine.run(front:free,steady:steady) }
         .onChange(of:phase) { _,value in

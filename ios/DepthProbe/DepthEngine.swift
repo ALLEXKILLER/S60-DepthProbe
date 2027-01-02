@@ -57,6 +57,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDataOutputSynchron
     @Published private(set) var preview: UIImage?
     @Published private(set) var range = "等待深度"
     @Published private(set) var ready = false
+    @Published private(set) var check: DepthCheck?
     private var stabilizer = StableDepth()
     private var stabilize = true
     private let renderer = CIContext()
@@ -87,6 +88,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDataOutputSynchron
                 self.preview = nil
                 self.ready = false
                 self.range = "等待深度"
+                self.check = nil
                 self.status = "正在切换相机"
             }
             switch AVCaptureDevice.authorizationStatus(for: .video) {
@@ -117,6 +119,7 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             DispatchQueue.main.async {
                 self.preview = nil
                 self.range = "等待深度"
+                self.check = nil
                 self.ready = false
             }
         }
@@ -284,10 +287,13 @@ final class DepthEngine: NSObject, ObservableObject, AVCaptureDataOutputSynchron
             for x in (w/2-6)...(w/2+6) where row[x] >= 0.08 && row[x] <= 0.85 { range.append(row[x]) }
         }
         range.sort()
+        let health = DepthCheck(valid:range.count, total:169,
+                                mm:range.count < 10 ? 0 : Int((range[range.count/2] * 1000).rounded()))
         let text = range.count < 10 ? "中心无深度" : String(format:"%.0f mm",range[range.count/2]*1000)
         let kind = data.depthDataAccuracy == .absolute ? "绝对深度" : "相对深度"
         DispatchQueue.main.async {
             self.preview = thumb
+            self.check = health
             self.range = "\(text)   ·   \(kind)"
             self.ready = true
             self.status = "屏幕朝向物体，电脑选「定位纸」。让画面露出两边的黑码。"

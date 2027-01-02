@@ -62,6 +62,19 @@ enum Wire {
 
 // Never fill a hole from history. Pass through a changing surface or an edge.
 // Limit the window to three consecutive depth frames with the same image shape.
+struct DepthCheck {
+    let percent: Int
+    let advice: String
+    init(valid: Int, total: Int, mm: Int) {
+        percent = 100 * valid / total
+        if valid < 10 || mm == 0 { advice = "中心缺少深度，重新对准物体" }
+        else if percent < 55 { advice = "中心深度稀疏，略换角度" }
+        else if mm < 200 { advice = "稍微后退，留出纸码" }
+        else if mm > 450 { advice = "靠近一些，保留两侧纸码" }
+        else { advice = "距离合适，确认电脑已识别纸码" }
+    }
+}
+
 struct StableDepth {
     private var a = [Float]()
     private var b = [Float]()
@@ -79,6 +92,14 @@ struct StableDepth {
         var result = input
         for i in input.indices {
             let x = a[i], y = b[i], z = input[i]
+            // Reject only transient, spatially isolated spikes. Never synthesize missing depth.
+            if z >= 0.08 && z <= 0.85 && x >= 0.08 && x <= 0.85 && abs(x-y) < 0.003 &&
+                abs(z-y) > 0.016 && i >= w && i+w < input.count && i%w != 0 && i%w != w-1 &&
+                abs(input[i-1]-y) < 0.004 && abs(input[i+1]-y) < 0.004 &&
+                abs(input[i-w]-y) < 0.004 && abs(input[i+w]-y) < 0.004 {
+                result[i] = 0
+                continue
+            }
             if z >= 0.08 && z <= 0.85 && abs(x-z) <= 0.0025 && abs(y-z) <= 0.0025 && abs(x-y) <= 0.0025 {
                 result[i] = max(min(x,y),min(max(x,y),z))
             }

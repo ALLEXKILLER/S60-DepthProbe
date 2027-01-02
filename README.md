@@ -1,13 +1,10 @@
-# DepthProbe Hand 3.3
+# Probe Hand 3.4 (8)
 
-iPhone front TrueDepth USB capture client for scanning one stationary object. iOS 17 or later. Hold the display towards the subject in portrait with the TrueDepth module at the top. Rotate the on-screen preview in 90-degree steps if necessary. This leaves transmitted color, calibration and depth in sensor coordinates. A compatible desktop receiver and an Apple USB connection are required. No signing identity or physical capture is included.
+竖装主机采集前置 TrueDepth 数据，经本机回环接口供 USB 桌面客户端按需读取。支持 iOS 17 及以上，使用原生 SwiftUI 玻璃工具栏并保留无障碍回退。默认定位纸模式。
 
-- **定位纸** streams synchronized unmirrored color and calibrated depth with optional three-sample denoising on stable pixels. A printed marker board is required at the receiver.
-- **免纸框选** uses ARKit front capture with world tracking on supported devices. Leave the back camera uncovered. The receiver chooses a region of interest. This path requires device validation and uses no face anchors.
-- Tap **开启 USB** to start. The TCP listener binds only to the phone's loopback interface. The desktop requests each image via USB multiplexing. Backgrounding stops the stream. This client does not save scans to the camera roll.
-- The experimental Hand app has a separate bundle identifier. The previous Orbit branch retains the offline 3.0 scanner.
-- Build from this directory on macOS with Xcode using `bash ios/build-unsigned.sh`. The workflow tests encoding and filtering with synthetic input. The unsigned IPA requires personal device signing before installation.
+1. 前摄对准目标，观察中心 13 × 13 深度样本在 80 ～ 850 mm 的有效比例。提示仅辅助取景，无法判断相机姿态或尺寸误差。
+2. 开启 USB 后可选择握柄模式，收起预览和停止按钮。解锁界面不会中断传输。切至后台仍会结束连接。
+3. 定位纸模式默认开启静止三帧中值和单像素跳点剔除，可从左上菜单关闭。跳点必须与前两帧明显不同且相邻四点仍与旧表面一致才会置空。没有用历史数据填充空洞。
+4. 如使用免纸框选实验模式，后置相机需要无遮挡的静止环境。握柄遮挡时改用定位纸。
 
-The desktop software, mechanical design and private capture data are outside this repository. Neither build success nor unit tests establish real measurement accuracy.
-
-The viewfinder uses native SwiftUI Liquid Glass controls on iOS 26 and 27. Reduced Transparency and older systems use bordered controls. The central reticle stays separate from the controls.
+在 Mac 仓库根目录运行 bash ios/build-unsigned.sh。GitHub Actions 同时验证编码、滤波和测距提示。产物为未签名设备包。原始 Bundle ID 沿用 3.3。测试均为合成输入，实机精度和帧率待验证。

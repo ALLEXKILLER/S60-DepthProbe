@@ -2,7 +2,7 @@ name: Build unsigned iOS IPA
 
 on:
   push:
-    branches: [feature/hand-32]
+    branches: [feature/hand-v6]
     paths: ["ios/**"]
   workflow_dispatch:
     inputs:
@@ -38,7 +38,7 @@ jobs:
       - name: Keep the unsigned IPA for 14 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: DepthProbe-Hand-32-unsigned
+          name: DepthProbe-Hand-34-unsigned
           path: |
             build/DepthProbe-unsigned.ipa
             build/SHA256SUMS.txt
