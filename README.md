@@ -1,16 +1,11 @@
-# DepthProbe 3.0 · Orbit
+# DepthProbe Hand 3.2
 
-实验分支。只用前置 TrueDepth，横向固定 iPhone，屏幕朝向物体。中心物体不转，手机按俯视顺时针方向逐孔绕一圈。无需服务器、定位纸或账号。其它扫描入口保留在旧版本分支。
+iPhone front TrueDepth USB capture client for scanning one stationary object. iOS 17 or later. Hold the display towards the subject. A compatible desktop receiver and an Apple USB connection are required. No signing identity or physical capture is included.
 
-1. 在固定的零位填入支架中心半径 R、转轴相对台面高度 H 和包围物体的立方体边长，单位 mm。范围需要容纳旋转时的最大对角宽度。俯角由重力估计。先对准台面中心的两级同轴圆柱，拍校准组。
-2. 取下校准柱、定位圈，换平盖和固定的被扫物。拍零位。每次只转 10°，插销后松手，等提示音和孔号变化。手机仅用角速度检测移动，无法感知销是否入孔。未触发或转错时，按屏幕上的孔号复位并手动确认。最后回到零位再拍一次。
-3. 保持前台。结束后通过 USB 的 Apple 设备文件共享导出 Documents 中的 .dorbit。不要上传私人物品或室内照片。未完成的 .partial 不作完整扫描使用。
-4. 仅限研究验证。先做重复测量，检查相机标定、配合间隙和回零误差。此版本未确立任何测量精度。
+- **定位纸** streams synchronized unmirrored color and calibrated depth with optional three-sample denoising on stable pixels. A printed marker board is required at the receiver.
+- **免纸框选** uses ARKit front capture with world tracking on supported devices. Leave the back camera uncovered. The receiver chooses a region of interest. This path requires device validation and uses no face anchors.
+- Tap **开启 USB 传输** to start. The TCP listener binds only to the phone's loopback interface. The desktop requests each image via USB multiplexing. Backgrounding stops the stream. This client does not save scans to the camera roll.
+- The experimental Hand app has a separate bundle identifier. The previous Orbit branch retains the offline 3.0 scanner.
+- Build from this directory on macOS with Xcode using `bash ios/build-unsigned.sh`. The workflow tests encoding and filtering with synthetic input. The unsigned IPA requires personal device signing before installation.
 
-## 文件格式
-
-小端，8 字节 DPROT03 加换行，随后 4 个 Float32，依次为 R、H、向下俯角（度）与边长。接着是 38 组记录，顺序是校准柱、0 到 350 度的物体、重复 0 度。每组是 Wire.packet 的 72 字节头、镜头校正表和深度/颜色交错数组，随后是 UInt32 JPEG 字节数及 JPEG 内容（可为 0）。深度以 1/32 mm 量化，0 代表无效。格式步长不能当作传感器精度。每像素至少 4 帧有效才取 7 帧中的中值。标志位 0 为 RGB565，位 2 为相对深度。前置图像不做镜像，预览翻转不修改数据。
-
-## 编译
-
-在 macOS 运行 bash ios/build-unsigned.sh。CI 用独立射线求交生成虚拟立方体扫描输入，运行 Swift 编码器和运动门限自检。生成的 IPA 需要自行签名。
+The desktop software, mechanical design and private capture data are outside this repository. Neither build success nor unit tests establish real measurement accuracy.

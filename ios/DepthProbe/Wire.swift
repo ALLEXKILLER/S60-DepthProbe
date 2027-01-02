@@ -2,17 +2,7 @@ import Foundation
 
 // Identical code is exercised on macOS during CI. The supported Apple CPUs are little-endian.
 enum Wire {
-    static func header(radius: Float, height: Float, down: Float, size: Float) -> Data {
-        var result = Data("DPROT03\n".utf8)
-        [radius, height, down, size].withUnsafeBytes { result.append(contentsOf: $0) }
-        return result
-    }
-    static func record(_ packet: Data, jpeg: Data) -> Data {
-        var result = packet
-        withUnsafeBytes(of: UInt32(jpeg.count)) { result.append(contentsOf: $0) }
-        result.append(jpeg)
-        return result
-    }
+    static let get = Data("S60GET2\n".utf8)
     static func packet(width: Int, height: Int, seq: UInt32, seconds: Double, flags: UInt32,
                        camera: [Float], lut: [Float], depth: UnsafeRawPointer, pitch: Int,
                        bgra: UnsafeRawPointer?, rgbWidth: Int, rgbHeight: Int, rgbPitch: Int) -> Data {
@@ -50,4 +40,49 @@ enum Wire {
         return result
     }
 
+    // Local camera-to-box axes, then translation in millimetres. The lock id
+    // changes whenever the operator picks a new origin. Depth steps are 1/32 mm for TrueDepth.
+    static func area(width: Int, height: Int, seq: UInt32, seconds: Double, tracking: Bool,
+                     camera: [Float], pose: [Float], lock: UInt32, pixels: [UInt16],
+                     front: Bool = false, relative: Bool = false, lut: [Float] = []) -> Data {
+        var result = Data("S60USB3\n".utf8)
+        let flags: UInt32 = (tracking ? 1 : 17) | (front ? 8 : 0) | (relative ? 4 : 0)
+        let fields: [UInt32] = [UInt32(width), UInt32(height), seq, flags]
+        fields.withUnsafeBytes { result.append(contentsOf:$0) }
+        var time = seconds
+        withUnsafeBytes(of: &time) { result.append(contentsOf:$0) }
+        camera.withUnsafeBytes { result.append(contentsOf:$0) }
+        [UInt32(lut.count),UInt32(pixels.count*2),lock].withUnsafeBytes { result.append(contentsOf:$0) }
+        pose.withUnsafeBytes { result.append(contentsOf:$0) }
+        lut.withUnsafeBytes { result.append(contentsOf:$0) }
+        pixels.withUnsafeBytes { result.append(contentsOf:$0) }
+        return result
+    }
+}
+
+// Never fill a hole from history. Pass through a changing surface or an edge.
+// Limit the window to three consecutive depth frames with the same image shape.
+struct StableDepth {
+    private var a = [Float]()
+    private var b = [Float]()
+    private var last = -Double.infinity
+    private var columns = 0
+    mutating func update(_ input: [Float], columns w: Int, at time: Double) -> [Float] {
+        if w != columns || input.count != b.count || time <= last || time - last > 0.085 {
+            a = []
+            b = []
+        }
+        last = time
+        columns = w
+        defer { a = b; b = input }
+        guard !a.isEmpty else { return input }
+        var result = input
+        for i in input.indices {
+            let x = a[i], y = b[i], z = input[i]
+            if z >= 0.08 && z <= 0.85 && abs(x-z) <= 0.0025 && abs(y-z) <= 0.0025 && abs(x-y) <= 0.0025 {
+                result[i] = max(min(x,y),min(max(x,y),z))
+            }
+        }
+        return result
+    }
 }
