@@ -2,7 +2,7 @@ name: Build unsigned iOS IPA
 
 on:
   push:
-    branches: [feature/area-v21]
+    branches: [feature/orbit-v3]
     paths: ["ios/**"]
   workflow_dispatch:
     inputs:
@@ -33,7 +33,7 @@ jobs:
         run: bash ios/build-unsigned.sh
       - name: Exercise the Swift encoder with synthetic RGB-D data
         run: |
-          xcrun swiftc -O ios/DepthProbe/Wire.swift ios/Tests/WireCheck.swift -o "$RUNNER_TEMP/wirecheck"
+          xcrun swiftc -O ios/DepthProbe/Wire.swift ios/DepthProbe/Cable.swift ios/Tests/WireCheck.swift -o "$RUNNER_TEMP/wirecheck"
           "$RUNNER_TEMP/wirecheck" build/WireCheck.bin
       - name: Keep the unsigned IPA for 14 days
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -43,8 +43,7 @@ jobs:
             build/DepthProbe-unsigned.ipa
             build/SHA256SUMS.txt
             build/WireCheck.bin
-            build/WireCheck.bin.room
-            build/WireCheck.bin.object
+
           if-no-files-found: error
           retention-days: 14
           compression-level: 0

@@ -1,135 +1,93 @@
 import SwiftUI
 
-@main
-struct DepthProbeApp: App {
-    var body: some Scene {
-        WindowGroup { CaptureView() }
-    }
+@main struct ProbeApp: App {
+    var body: some Scene {WindowGroup {OrbitView()}}
 }
-
-struct CaptureView: View {
-    @StateObject private var device = DepthEngine()
+struct OrbitView: View {
+    @StateObject private var engine = DepthEngine()
+    @State private var settings = OrbitSettings()
+    @State private var flip = false
+    @State private var confirm = false
     @Environment(\.scenePhase) private var phase
-    @State private var mode = 3
-    private var live: Bool {mode != 2}
-    private var area: Bool {mode == 1 || mode == 3}
-    @State private var group = "A"
-    @State private var rotation = 0
-    @State private var help = false
-    private let tint = Color(red: 0.36, green: 0.90, blue: 0.75)
-
+    private let mint = Color(red:0.31,green:0.91,blue:0.75)
+    private var title: String {
+        switch engine.next {
+        case 0:return "拍校准柱"
+        case 1:return "拍物体  ·  零位"
+        case 37:return "回到 00  ·  复拍"
+        case 38:return "新一圈"
+        default:return String(format:"手动确认  ·  %02d  /  %d°",engine.next-1,(engine.next-1)*10)
+        }
+    }
     var body: some View {
-        VStack(spacing: 14) {
-            HStack {
-                Image(systemName: "viewfinder").foregroundStyle(tint)
-                Text("DepthProbe").font(.title2.bold())
-                Text("V2.1").font(.caption.monospaced().bold()).foregroundStyle(tint)
-                Spacer()
-                Button("说明") { help = true }
-            }
-            Picker("采集方式", selection: $mode) {
-                Text("前置免纸").tag(3)
-                Text("前置纸质").tag(0)
-                Text("后置环境").tag(1)
-                Text("测量").tag(2)
-            }
-            .pickerStyle(.segmented)
-            .disabled(device.streaming || device.recording)
-            GeometryReader { box in
+        GeometryReader { g in
+            HStack(spacing:16) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 19).fill(Color.black)
-                    if let image = device.preview {
-                        let sideways = rotation % 2 == 1
-                        Image(uiImage: image).resizable().interpolation(.none).scaledToFit()
-                            .frame(width: sideways ? box.size.height : box.size.width,
-                                   height: sideways ? box.size.width : box.size.height)
-                            .rotationEffect(.degrees(Double(rotation * 90)))
+                    RoundedRectangle(cornerRadius:20).fill(Color.white.opacity(0.07))
+                    if let p = engine.preview {
+                        Image(uiImage:p).resizable().scaledToFit().rotationEffect(.degrees(flip ? 180:0))
+                    } else {ProgressView()}
+                    Circle().stroke(mint.opacity(0.8),style:StrokeStyle(lineWidth:1,dash:[6,5])).padding(35)
+                    Image(systemName:"plus").font(.title3).foregroundColor(.white)
+                    VStack {
+                        HStack {
+                            Text("ORBIT   /   03").font(.caption.bold())
+                            Spacer()
+                            Button {flip.toggle()} label: {Image(systemName:"arrow.triangle.2.circlepath").padding(9)}
+                        }
+                        Spacer()
+                        Text(engine.info).font(.caption.monospacedDigit()).padding(5).background(.black.opacity(0.65)).cornerRadius(8)
+                    }.padding(10)
+                }.clipShape(RoundedRectangle(cornerRadius:20)).frame(width:g.size.width*0.43)
+                VStack(alignment:.leading,spacing:9) {
+                    HStack {
+                        Text(engine.next == 0 ? "前置 · 零位校准" : (engine.next == 38 ? "本圈已保存" : "下一孔  \(String(format:"%02d",(engine.next-1)%36))"))
+                            .font(.title3.bold())
+                        Spacer()
+                        if engine.next < 38 {
+                            Button("重置"){confirm = true}.disabled(engine.working)
+                        }
+                    }
+                    if engine.next == 0 {
+                        HStack {
+                            Menu("R  \(settings.radius)") {
+                                ForEach([244,268,292,316,340,364],id:\.self) {v in Button("\(v) mm"){settings.radius = v}}
+                            }
+                            Spacer()
+                            Menu("H  \(settings.height)") {
+                                ForEach([34,54,74,94,114,134,174,194,214,234,254,274,294],id:\.self) {v in Button("\(v) mm"){settings.height = v}}
+                            }
+                            Spacer()
+                            Menu("范围  \(settings.side)") {
+                                ForEach([90,110,140,180,220,270,340,390],id:\.self) {v in Button("\(v) mm"){settings.side = v}}
+                            }
+                        }.font(.subheadline.bold())
+                        Toggle("单孔转动后自动拍摄",isOn:$settings.auto).font(.subheadline)
                     } else {
-                        Text(device.status).font(.callout).foregroundStyle(.secondary).padding()
+                        ProgressView(value:Double(engine.next-1),total:37)
+                        Text("已拍 \(min(engine.next-1,36)) / 36  ·  复拍 \(engine.next == 38 ? 1:0) / 1").font(.subheadline.monospacedDigit())
                     }
-                    if !area || !device.streaming {
-                        Circle().stroke(.black.opacity(0.6),lineWidth:3).frame(width:32,height:32)
-                        Circle().stroke(.white, lineWidth: 1.25).frame(width: 32, height: 32)
-                        Circle().fill(.white).frame(width: 4, height: 4)
-                    }
-                }
-                .frame(width: box.size.width, height: box.size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 19))
-            }
-            HStack {
-                Text(device.range).font(.system(.subheadline, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
-                Spacer()
-                Button { rotation = (rotation+1)%4 } label: {
-                    Label("旋转",systemImage: "rotate.right").font(.subheadline)
-                }
-            }
-            if live {
-                HStack(spacing: 9) {
-                    Circle().fill(device.streaming ? tint : Color.gray).frame(width: 8, height: 8)
-                    Text(device.link).font(.callout.monospacedDigit()).lineLimit(2).minimumScaleFactor(0.78)
-                    Spacer()
-                }
-                .frame(minHeight: 38)
-                Text(area ? device.status : (device.ready ? "前置相机朝向物体。用数据线连接电脑，打开 Depth Studio。传输包含彩色画面和深度。" : device.status))
-                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(minHeight: 42)
-                Button { device.transmit(!device.streaming) } label: {
-                    Label(device.streaming ? "停止传输" : (mode == 1 ? "锁定中心并传输" : "开启 USB 传输"),
-                          systemImage: device.streaming ? "stop.fill" : "cable.connector")
-                      .font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity, minHeight: 54)
-                      .background(device.streaming ? Color.orange : tint, in: RoundedRectangle(cornerRadius: 15))
-                }.disabled(!device.streaming && (device.preview == nil || (mode == 1 && !device.ready)))
-            } else {
-                Picker("组别",selection:$group) {
-                    Text("A 组").tag("A")
-                    Text("B 组").tag("B")
-                    Text("C 组").tag("C")
-                }.pickerStyle(.segmented).disabled(device.recording)
-                Text(device.status).font(.footnote).frame(maxWidth: .infinity,minHeight: 35,alignment:.leading)
-                HStack {
-                    Button { device.capture(group) } label: {
-                        Text(device.recording ? "采集中…" : "采集 " + group + " 组")
-                            .font(.headline).foregroundStyle(.black).frame(maxWidth: .infinity,minHeight:52)
-                            .background(tint,in:RoundedRectangle(cornerRadius:14))
-                    }.disabled(!device.ready || device.recording)
-                    if let url = device.exports[group] {
-                        ShareLink(item:url) { Label("导出",systemImage:"square.and.arrow.up").padding(8) }
-                           .disabled(device.recording)
-                    }
-                }
-            }
-            Text(area ? "USB 发送彩色、深度与相对位姿 · 后台停止" : (live ? "仅限本机回环端口 45678 · 切到后台即停止" : "每组 7 帧 · 仅在手机上保存深度 JSON"))
-              .font(.caption2).foregroundStyle(.secondary)
+                    Text(engine.status).font(.subheadline).lineLimit(4).minimumScaleFactor(0.76).fixedSize(horizontal:false,vertical:true)
+                    Spacer(minLength:0)
+                    Button {
+                        if engine.next == 38 {engine.reset()}
+                        else {engine.trigger(settings,expected:engine.next)}
+                    } label: {
+                        Text(engine.working ? "停稳采集中…" : title).font(.headline)
+                            .frame(maxWidth:.infinity,minHeight:48).background(mint).foregroundColor(.black).cornerRadius(14)
+                    }.disabled(!engine.ready || engine.working).opacity(engine.ready && !engine.working ? 1:0.5)
+                }.padding(.vertical,6).padding(.trailing,8)
+            }.frame(height:g.size.height)
+        }.padding(12).background(Color(red:0.042,green:0.074,blue:0.09).ignoresSafeArea())
+        .preferredColorScheme(.dark).tint(mint)
+        .onAppear {UIApplication.shared.isIdleTimerDisabled = true;engine.run()}
+        .onChange(of:phase) { value in
+            UIApplication.shared.isIdleTimerDisabled = value == .active
+            if value == .active {engine.run()} else if value == .background {engine.stop()}
         }
-        .padding(.horizontal,20).padding(.vertical,12)
-        .background(Color(red:0.039,green:0.089,blue:0.121).ignoresSafeArea())
-        .preferredColorScheme(.dark).tint(tint)
-        .onAppear { device.run(area:area,front:mode == 3) }
-        .onChange(of: mode) { _, value in
-            rotation = value == 1 ? 1 : 0
-            device.run(area:area,front:value == 3)
-        }
-        .onChange(of: phase) { _, value in
-            if value == .active { device.run(area:area,front:mode == 3) }
-            if value == .background { device.stop() }
-        }
-        .onChange(of: device.streaming) { _, active in UIApplication.shared.isIdleTimerDisabled = active }
-        .sheet(isPresented:$help) {
-            ScrollView {
-                VStack(alignment:.leading,spacing:16) {
-                    Text("前置免纸 · 实验").font(.title2.bold())
-                    Text("用前置原深感采集物体，后置相机只辅助 ARKit 估计手机运动。免纸时让背面镜头看到固定环境。电脑上冻结并框选目标，再缓慢绕行。不会传输后置图像或人脸锚点。")
-                    Text("后置环境").font(.title2.bold())
-                    Text("保持目标静止，先扫过有特征的墙角或桌面。跟踪正常后对准目标，点锁定中心并传输。请只在可信的电脑旁使用。")
-                    Text("电脑选择环境区域可扫描墙面或床边。缓慢移动手机补足各面，纯白、反光表面可能丢失跟踪。重新锁定前请先导出电脑上的模型。")
-                    Text("前置纸质").font(.title2.bold())
-                    Text("用可传数据的线连接已信任的 Windows 电脑。先打开电脑端，选择 USB，再点手机的开启传输。保持 App 在前台。")
-                    Text("目标保持静止，前置相机朝向目标，从约 30 cm 开始。先在电脑上确认点云，再开始重建。缓慢改变角度，用重叠区域跟踪。")
-                    Text("前置纸质模式显示深度预览。旋转预览不改变传输和保存的坐标。黑色代表无深度或超出预览范围。仅向你信任的电脑开启传输。")
-                    Text("静态测量保留原有 TDProbe/1 格式。点采集后约 1.2 秒开始记录，请保持静止。可通过「文件」找回以前的测量。")
-                    Button("完成") { help = false }.buttonStyle(.borderedProminent)
-                }.padding(22)
-            }.presentationDetents([.medium,.large])
-        }
+        .alert("重新开始本圈？",isPresented:$confirm) {
+            Button("继续",role:.cancel){}
+            Button("重新校准",role:.destructive){engine.reset()}
+        } message:{Text("未完成的数据将保留为 .partial，无法直接重建。已完成的扫描不受影响。")}
     }
 }

@@ -2,7 +2,17 @@ import Foundation
 
 // Identical code is exercised on macOS during CI. The supported Apple CPUs are little-endian.
 enum Wire {
-    static let get = Data("S60GET2\n".utf8)
+    static func header(radius: Float, height: Float, down: Float, size: Float) -> Data {
+        var result = Data("DPROT03\n".utf8)
+        [radius, height, down, size].withUnsafeBytes { result.append(contentsOf: $0) }
+        return result
+    }
+    static func record(_ packet: Data, jpeg: Data) -> Data {
+        var result = packet
+        withUnsafeBytes(of: UInt32(jpeg.count)) { result.append(contentsOf: $0) }
+        result.append(jpeg)
+        return result
+    }
     static func packet(width: Int, height: Int, seq: UInt32, seconds: Double, flags: UInt32,
                        camera: [Float], lut: [Float], depth: UnsafeRawPointer, pitch: Int,
                        bgra: UnsafeRawPointer?, rgbWidth: Int, rgbHeight: Int, rgbPitch: Int) -> Data {
@@ -40,22 +50,4 @@ enum Wire {
         return result
     }
 
-    // Local camera-to-box axes, then translation in millimetres. The lock id
-    // changes whenever the operator picks a new origin. Depth steps are 1/32 mm for TrueDepth, 1/8 mm for LiDAR.
-    static func area(width: Int, height: Int, seq: UInt32, seconds: Double, tracking: Bool,
-                     camera: [Float], pose: [Float], lock: UInt32, pixels: [UInt16],
-                     front: Bool = false, relative: Bool = false, lut: [Float] = []) -> Data {
-        var result = Data("S60USB3\n".utf8)
-        let flags: UInt32 = (tracking ? 1 : 17) | (front ? 8 : 0) | (relative ? 4 : 0)
-        let fields: [UInt32] = [UInt32(width), UInt32(height), seq, flags]
-        fields.withUnsafeBytes { result.append(contentsOf:$0) }
-        var time = seconds
-        withUnsafeBytes(of: &time) { result.append(contentsOf:$0) }
-        camera.withUnsafeBytes { result.append(contentsOf:$0) }
-        [UInt32(lut.count),UInt32(pixels.count*2),lock].withUnsafeBytes { result.append(contentsOf:$0) }
-        pose.withUnsafeBytes { result.append(contentsOf:$0) }
-        lut.withUnsafeBytes { result.append(contentsOf:$0) }
-        pixels.withUnsafeBytes { result.append(contentsOf:$0) }
-        return result
-    }
 }
